@@ -6,7 +6,7 @@ Shortcuts for Google Travel, Flights, Maps and Search: booking links on hotel pa
 
 Adds quick search links to the header of a hotel page on `google.com/travel/*`.
 
-- adds Booking and Super buttons right under the hotel name
+- adds Booking, Expedia, and Super buttons right under the hotel name
 - builds each link from the hotel name, address, city, and country on the page
 - carries over check-in and check-out dates and the adult count when Google Travel shows them
 - updates when you move between hotels without a page reload

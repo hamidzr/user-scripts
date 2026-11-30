@@ -15,7 +15,7 @@ Ranks Hostelworld results by rating and review count, and adds a review search p
 - **All languages** toggle reloads reviews written in every language
 - sorts by newest first or by score
 - opens the panel and loads reviews automatically when the URL includes `display=reviews`
-- adds quick search links for Google, Travel, Maps, Booking, Super, and TripAdvisor
+- adds quick search links for Google, Travel, Maps, Booking, Expedia, Super, and TripAdvisor
 - passes `from`, `to`, and `guests` URL parameters from the page into the quick search links
 
 ## Limitations

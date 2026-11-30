@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld.user.js
-// @version              2.1.0
+// @version              2.2.0
 // ==/UserScript==
 
 'use strict';
@@ -141,7 +141,7 @@
     }
     return { year, month, day, utcMs };
   };
-  var getGoogleTravelDateRange = (ctx) => {
+  var getStayDateRange = (ctx) => {
     const checkin = parseTravelDate(ctx.checkin);
     const checkout = parseTravelDate(ctx.checkout);
     if (!checkin || !checkout)
@@ -182,7 +182,7 @@
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   };
   var buildGoogleTravelTs = (ctx) => {
-    const dateRange = getGoogleTravelDateRange(ctx);
+    const dateRange = getStayDateRange(ctx);
     if (!dateRange)
       return null;
     const travelDates = [
@@ -244,6 +244,23 @@
       params.set("checkout_at", ctx.checkout);
     return `https://www.super.com/home/travel?${params.toString()}`;
   };
+  var getExpediaHotelName = (propertyName) => {
+    const cleaned = cleanPart(propertyName);
+    return cleanPart(cleaned.split(/\s[-\u2013\u2014|]\s|\s*[(,]/)[0]) || cleaned;
+  };
+  var buildExpediaSearchUrl = (ctx) => {
+    const destination = getPreferredSearchLocationText(ctx) || getDestinationSearchText(ctx);
+    const params = new URLSearchParams({ destination });
+    const propertyName = getExpediaHotelName(ctx.propertyName);
+    if (propertyName && destination !== propertyName)
+      params.set("hotelName", propertyName);
+    if (getStayDateRange(ctx)) {
+      params.set("startDate", ctx.checkin);
+      params.set("endDate", ctx.checkout);
+    }
+    params.set("adults", String(getPositiveGuestCount(ctx.guests)));
+    return `https://www.expedia.com/Hotel-Search?${params.toString()}`;
+  };
   var buildHotelSearchLinks = (ctx) => {
     const primary = getPrimarySearchText(ctx) || getDestinationSearchText(ctx);
     const maps = getGoogleMapsText(ctx);
@@ -277,6 +294,12 @@
         label: "Booking",
         href: `https://www.booking.com/searchresults.html?ss=${encodedPrimary}`,
         title: `Search Booking.com: ${propertyLabel}`
+      },
+      {
+        service: "expedia",
+        label: "Expedia",
+        href: buildExpediaSearchUrl(ctx),
+        title: `Search Expedia: ${propertyLabel}`
       },
       {
         service: "tripadvisor",
@@ -727,6 +750,9 @@
 }
 .hw-sb-btn-booking {
   background: #003580;
+}
+.hw-sb-btn-expedia {
+  background: #191e3b;
 }
 .hw-sb-btn-super {
   background: #1f6fff;
@@ -1571,10 +1597,19 @@
       ["Travel", { cls: "hw-sb-btn-travel", icon: "Tr" }],
       ["Maps", { cls: "hw-sb-btn-maps", icon: "M" }],
       ["Booking", { cls: "hw-sb-btn-booking", icon: "B" }],
+      ["Expedia", { cls: "hw-sb-btn-expedia", icon: "E" }],
       ["Super", { cls: "hw-sb-btn-super", icon: "S" }],
       ["TripAdvisor", { cls: "hw-sb-btn-tripadv", icon: "T" }]
     ]);
-    const orderedLinks = ["google", "google-travel", "google-maps", "booking", "super", "tripadvisor"].map((service) => getLinks(name, city, country).find((link) => link.service === service)).filter((link) => Boolean(link));
+    const orderedLinks = [
+      "google",
+      "google-travel",
+      "google-maps",
+      "booking",
+      "expedia",
+      "super",
+      "tripadvisor"
+    ].map((service) => getLinks(name, city, country).find((link) => link.service === service)).filter((link) => Boolean(link));
     const bar = renderHotelSearchBar({
       anchor: document.body,
       barId: SEARCH_BAR_ID,

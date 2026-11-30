@@ -21,7 +21,7 @@ Runs on `booking.com/searchresults.html`.
 
 Adds a row of search links under the property header on Booking.com hotel pages, so you can cross-check the same property elsewhere.
 
-- links to Google, Google Travel, Google Maps, TripAdvisor, and Super.com
+- links to Google, Google Travel, Google Maps, Expedia, TripAdvisor, and Super.com
 - builds the query from the property name, address, and city
 - carries over your check-in and check-out dates and guest count where the target site supports them
 

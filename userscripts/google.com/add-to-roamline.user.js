@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Add to Roamline
 // @namespace    https://roamline.lbyte.app
-// @version      1.0.1795496583
+// @version      1.0.1795990724
 // @description  Send a place open in Google Maps to a Roamline trip or route.
 // @match        https://www.google.com/maps/*
 // @match        https://google.com/maps/*
@@ -133,7 +133,7 @@
   function errorText(response) {
     const code = response.body?.error;
     if (response.status === 401)
-      return "Roamline did not accept the token. Paste a new one.";
+      return "Roamline did not accept the token. Roamline tokens are retired; script sign-in is coming.";
     if (response.status === 404)
       return "That trip or route is gone. Pick another.";
     if (code === "already-on-route")
@@ -273,7 +273,7 @@
         rel: "noopener",
         textContent: "Agent access"
       });
-      help.append("Make a token under ", link, " in Roamline and paste it here.");
+      help.append("Roamline tokens are retired, so this button cannot sign in yet. Script sign-in is coming; see ", link, ".");
       const save = el("button", { className: "go", type: "button", textContent: "Save" });
       save.addEventListener("click", () => {
         if (!token.value.trim())

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                 Google Travel Links
 // @author               AZ
-// @description          adds Booking and Super shortcuts to Google Travel hotel pages
+// @description          adds Booking, Expedia, and Super shortcuts to Google Travel hotel pages
 // @downloadURL          https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-travel-links.user.js
 // @grant                none
 // @license              MIT
@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-travel-links.user.js
-// @version              0.1.1
+// @version              0.1.2
 // ==/UserScript==
 
 'use strict';
@@ -207,7 +207,7 @@
     }
     return { year, month, day, utcMs };
   };
-  var getGoogleTravelDateRange = (ctx) => {
+  var getStayDateRange = (ctx) => {
     const checkin = parseTravelDate(ctx.checkin);
     const checkout = parseTravelDate(ctx.checkout);
     if (!checkin || !checkout)
@@ -248,7 +248,7 @@
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   };
   var buildGoogleTravelTs = (ctx) => {
-    const dateRange = getGoogleTravelDateRange(ctx);
+    const dateRange = getStayDateRange(ctx);
     if (!dateRange)
       return null;
     const travelDates = [
@@ -310,6 +310,23 @@
       params.set("checkout_at", ctx.checkout);
     return `https://www.super.com/home/travel?${params.toString()}`;
   };
+  var getExpediaHotelName = (propertyName) => {
+    const cleaned = cleanPart(propertyName);
+    return cleanPart(cleaned.split(/\s[-\u2013\u2014|]\s|\s*[(,]/)[0]) || cleaned;
+  };
+  var buildExpediaSearchUrl = (ctx) => {
+    const destination = getPreferredSearchLocationText(ctx) || getDestinationSearchText(ctx);
+    const params = new URLSearchParams({ destination });
+    const propertyName = getExpediaHotelName(ctx.propertyName);
+    if (propertyName && destination !== propertyName)
+      params.set("hotelName", propertyName);
+    if (getStayDateRange(ctx)) {
+      params.set("startDate", ctx.checkin);
+      params.set("endDate", ctx.checkout);
+    }
+    params.set("adults", String(getPositiveGuestCount(ctx.guests)));
+    return `https://www.expedia.com/Hotel-Search?${params.toString()}`;
+  };
   var buildHotelSearchLinks = (ctx) => {
     const primary = getPrimarySearchText(ctx) || getDestinationSearchText(ctx);
     const maps = getGoogleMapsText(ctx);
@@ -343,6 +360,12 @@
         label: "Booking",
         href: `https://www.booking.com/searchresults.html?ss=${encodedPrimary}`,
         title: `Search Booking.com: ${propertyLabel}`
+      },
+      {
+        service: "expedia",
+        label: "Expedia",
+        href: buildExpediaSearchUrl(ctx),
+        title: `Search Expedia: ${propertyLabel}`
       },
       {
         service: "tripadvisor",
@@ -651,7 +674,7 @@
     hoverColor: "#1a73e8",
     marginTop: "10px"
   });
-  var LINK_ORDER = ["booking", "super"];
+  var LINK_ORDER = ["booking", "expedia", "super"];
   var getPageHotelName = () => {
     const rawTitle = document.title;
     const cleaned = cleanGoogleTravelHotelName(rawTitle);

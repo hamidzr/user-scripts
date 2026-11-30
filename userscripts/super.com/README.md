@@ -8,7 +8,7 @@ Makes Super.com hotel search easier to read by showing total stay prices instead
 - bolds the total price on list cards and dims the nightly rate
 - bolds the total price on hotel detail rate cards and hides the "total savings" row
 - collapses the strikethrough and nightly lines on detail price cards until you hover
-- adds Google, Travel, Maps, Booking, and TripAdvisor search buttons on hotel detail pages, using your dates and guest count
+- adds Google, Travel, Maps, Booking, Expedia, and TripAdvisor search buttons on hotel detail pages, using your dates and guest count
 
 ![Super.com list cards with bold total prices](./demo/super-list-totals.jpg)
 

@@ -10,7 +10,7 @@
         {
           "name": "Airbnb Property Plus",
           "description": "Adds quick actions, message templates, and pricing helpers on Airbnb listing pages",
-          "version": "0.5.5",
+          "version": "0.5.6",
           "matches": [
             "https://www.airbnb.com/*"
           ],
@@ -19,7 +19,7 @@
         {
           "name": "Airbnb Listing Score",
           "description": "Wilson lower-bound + page-relative scoring with color-coded score pills, text dimming, sort controls, and all-pages loading",
-          "version": "1.13.1",
+          "version": "1.13.2",
           "matches": [
             "https://www.airbnb.com/*"
           ],
@@ -180,7 +180,7 @@
         {
           "name": "Booking Hotel Links",
           "description": "Adds external hotel search links on Booking.com property pages",
-          "version": "0.1.4",
+          "version": "0.1.5",
           "matches": [
             "https://www.booking.com/hotel/*"
           ],
@@ -362,7 +362,7 @@
         {
           "name": "Add to Roamline",
           "description": "Send a place open in Google Maps to a Roamline trip or route.",
-          "version": "1.0.1795496583",
+          "version": "1.0.1795990724",
           "matches": [
             "https://www.google.com/maps/*",
             "https://google.com/maps/*"
@@ -390,8 +390,8 @@
         },
         {
           "name": "Google Travel Links",
-          "description": "Adds Booking and Super shortcuts to Google Travel hotel pages",
-          "version": "0.1.1",
+          "description": "Adds Booking, Expedia, and Super shortcuts to Google Travel hotel pages",
+          "version": "0.1.2",
           "matches": [
             "https://www.google.com/travel/*"
           ],
@@ -408,7 +408,7 @@
         {
           "name": "Hostelworld Enhancer",
           "description": "Review-aware listing scores with score/value sorting, review search panel with live regex filter + quick search buttons",
-          "version": "2.1.0",
+          "version": "2.2.0",
           "matches": [
             "https://www.hostelworld.com/*"
           ],
@@ -538,7 +538,7 @@
         {
           "name": "Super.com Enhancer",
           "description": "Map pins show total price, list cards bold total, hotel detail adds search buttons",
-          "version": "1.0.5",
+          "version": "1.0.6",
           "matches": [
             "https://www.super.com/home/travel*",
             "https://www.super.com/travel/*"

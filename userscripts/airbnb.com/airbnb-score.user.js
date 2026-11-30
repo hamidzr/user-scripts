@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/airbnb.com/airbnb-score.user.js
-// @version              1.13.1
+// @version              1.13.2
 // ==/UserScript==
 
 'use strict';
@@ -1260,20 +1260,24 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
   function getTextColorForScore(score) {
     return getColorForScore(score, 185);
   }
+  var parseDollarAmounts = (text) => Array.from(text.matchAll(/\$\s*([\d,]+(?:\.\d{1,2})?)/g), (x) => parseFloat(x[1].replace(/,/g, ""))).filter((n) => Number.isFinite(n));
   function parsePriceNights(text) {
     if (!text)
       return null;
     const normalized = normalizeWhitespace(text);
-    const m = normalized.match(/(.+?)\s+for\s+(\d+)\s+nights?/i);
-    if (!m)
+    const m = normalized.match(/for\s+(\d+)\s+nights?/i);
+    if (!m || m.index === undefined)
       return null;
-    const nights = parseInt(m[2], 10);
+    const nights = parseInt(m[1], 10);
     if (!Number.isFinite(nights) || nights <= 0)
       return null;
-    const amounts = Array.from(m[1].matchAll(/\$\s*([\d,]+(?:\.\d{1,2})?)/g), (x) => parseFloat(x[1].replace(/,/g, ""))).filter((n) => Number.isFinite(n));
-    if (!amounts.length)
+    const before = parseDollarAmounts(normalized.slice(0, m.index));
+    if (before.length)
+      return { total: before[before.length - 1], nights };
+    const after = parseDollarAmounts(normalized.slice(m.index));
+    if (!after.length)
       return null;
-    return { total: amounts[amounts.length - 1], nights };
+    return { total: Math.min(...after), nights };
   }
   function formatUsd(value) {
     return Math.round(value).toLocaleString("en-US");
@@ -1637,7 +1641,6 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
       const rect = el.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0;
     };
-    const parseDollars = (txt) => Array.from(txt.matchAll(/\$\s*([\d,]+(?:\.\d{1,2})?)/g), (m) => parseFloat(m[1].replace(/,/g, ""))).filter((n) => Number.isFinite(n));
     let target = null;
     let parsed = null;
     const nightOnlyEls = candidates.filter((el) => {
@@ -1661,11 +1664,10 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
         continue;
       let scan = nightsEl;
       while (scan && scan !== card) {
-        const txt = normalizeWhitespace(scan.textContent);
-        const dollars = parseDollars(txt);
-        if (dollars.length) {
+        const found = parsePriceNights(scan.textContent ?? "");
+        if (found) {
           target = nightsEl;
-          parsed = { total: dollars[dollars.length - 1], nights };
+          parsed = { total: found.total, nights };
           break;
         }
         scan = scan.parentElement;
