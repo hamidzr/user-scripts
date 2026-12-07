@@ -80,8 +80,8 @@
       "scripts": [
         {
           "name": "Investments: Monarch accounts",
-          "description": "Download your Monarch account list, with each account's institution, for the Investments app",
-          "version": "3",
+          "description": "Download your Monarch account list, with each account's institution, for the Investments app (free with a Latent Byte account)",
+          "version": "4",
           "matches": [
             "https://app.monarch.com/*",
             "https://app.monarchmoney.com/*"
@@ -110,8 +110,8 @@
         },
         {
           "name": "Investments: Monarch holdings",
-          "description": "Download your Monarch holdings as a file the Investments app imports",
-          "version": "2",
+          "description": "Download your Monarch holdings as a file the Investments app imports (free with a Latent Byte account)",
+          "version": "3",
           "matches": [
             "https://app.monarch.com/*",
             "https://app.monarchmoney.com/*"
@@ -145,8 +145,8 @@
       "scripts": [
         {
           "name": "Investments: Origin holdings",
-          "description": "Download your Origin holdings as a file the Investments app imports",
-          "version": "2",
+          "description": "Download your Origin holdings as a file the Investments app imports (free with a Latent Byte account)",
+          "version": "3",
           "matches": [
             "https://app.useorigin.com/*"
           ],
@@ -189,9 +189,9 @@
         {
           "name": "Booking Listing Score",
           "description": "Conservative review-count-aware scores for Booking.com list cards and map pins, with score and value sorting",
-          "version": "0.3.0",
+          "version": "0.3.3",
           "matches": [
-            "https://www.booking.com/searchresults.html*"
+            "https://www.booking.com/searchresults*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-score.user.js"
         }
@@ -362,7 +362,7 @@
         {
           "name": "Add to Roamline",
           "description": "Send a place open in Google Maps to a Roamline trip or route.",
-          "version": "1.0.1795990724",
+          "version": "1.0.1796622939",
           "matches": [
             "https://www.google.com/maps/*",
             "https://google.com/maps/*"
@@ -391,7 +391,7 @@
         {
           "name": "Google Travel Links",
           "description": "Adds Booking, Expedia, and Super shortcuts to Google Travel hotel pages",
-          "version": "0.1.2",
+          "version": "0.1.3",
           "matches": [
             "https://www.google.com/travel/*"
           ],

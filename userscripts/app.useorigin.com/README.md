@@ -2,6 +2,8 @@
 
 Download your Origin accounts and holdings as one file that the Investments app imports, so you can see your portfolio's sector mix and plan rebalancing.
 
+Importing the file needs a free Latent Byte account. Want to see the result first? Open the [sample run](https://investments.lbyte.app/sample), no account needed.
+
 ## What it does
 
 - adds a **Download holdings for Investments** button to `app.useorigin.com`

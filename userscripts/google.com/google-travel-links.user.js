@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-travel-links.user.js
-// @version              0.1.2
+// @version              0.1.3
 // ==/UserScript==
 
 'use strict';
@@ -615,8 +615,11 @@
   var toIsoDate = (year, month, day) => {
     return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   };
+  var isGoogleTravelDetailPath = (pathname) => {
+    return /^\/travel\/(?:[^/]+\/)*entity\//.test(pathname);
+  };
   var cleanGoogleTravelHotelName = (value) => {
-    return normalizeWhitespace(value).replace(/\s+-\s+Google hotels?$/i, "").replace(/\s+-\s+Google Travel$/i, "");
+    return normalizeWhitespace(value).replace(/\s+[·•]\s+[\d,.]+\+?\s+results?$/i, "").replace(/\s+-\s+Google hotels?$/i, "").replace(/\s+-\s+Google Travel$/i, "");
   };
   var cleanGoogleTravelAddress = (value) => {
     return normalizeWhitespace(value).replace(/\s*[•·]\s*/g, " • ").replace(/\s*(?:[•·]\s*)?\+\d[\d\s()-]{5,}.*$/u, "").trim();
@@ -748,6 +751,10 @@
     return LINK_ORDER.map((service) => links.find((link) => link.service === service)).filter((link) => Boolean(link));
   };
   var ensureTravelLinks = () => {
+    if (!isGoogleTravelDetailPath(location.pathname)) {
+      document.getElementById(BAR_ID)?.remove();
+      return false;
+    }
     const anchor = getHeaderAnchor();
     const context = getHotelContext();
     if (!anchor || !context.propertyName || !context.address && !context.city) {

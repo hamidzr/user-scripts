@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Investments: Monarch accounts
 // @namespace    https://investments.lbyte.app/
-// @version      3
-// @description  Download your Monarch account list, with each account's institution, for the Investments app
+// @version      4
+// @description  Download your Monarch account list, with each account's institution, for the Investments app (free with a Latent Byte account)
 // @match        https://app.monarch.com/*
 // @match        https://app.monarchmoney.com/*
 // @run-at       document-start

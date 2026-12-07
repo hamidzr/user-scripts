@@ -5,11 +5,11 @@
 // @downloadURL          https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-score.user.js
 // @grant                none
 // @license              MIT
-// @match                https://www.booking.com/searchresults.html*
+// @match                https://www.booking.com/searchresults*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-body
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-score.user.js
-// @version              0.3.0
+// @version              0.3.3
 // ==/UserScript==
 
 'use strict';
@@ -531,6 +531,55 @@
   // src/lib/text.ts
   var normalizeWhitespace = (value) => (value ?? "").replace(/\s+/g, " ").trim();
 
+  // src/booking.com/booking-score.helpers.ts
+  var CURRENCY_CODES = "USD|EUR|GBP|CHF|AUD|CAD|NZD|JPY|CNY|HKD|SGD|MYR|IDR|THB|INR|KRW|PHP|VND|TWD|AED|SEK|NOK|DKK|PLN|CZK|HUF|TRY|ZAR|MXN|BRL|ILS";
+  var MONEY = String.raw`(?:[A-Z]{0,3}[$£€¥₹]|(?:${CURRENCY_CODES})\s)\s*([\d,]+(?:\.\d{1,2})?)`;
+  var MONEY_RE = new RegExp(MONEY, "g");
+  var CURRENT_PRICE_RE = new RegExp(String.raw`Current price\s*${MONEY}`, "i");
+  var parseMoney = (value) => {
+    const parsed = Number.parseFloat(value.replace(/,/g, ""));
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  var hotelKeyFromUrl = (href) => {
+    try {
+      const { pathname } = new URL(href, "https://www.booking.com");
+      if (!pathname.startsWith("/hotel/"))
+        return null;
+      return pathname.replace(/(\.[a-z]{2}(-[a-z]{2})?)?\.html$/i, "").toLowerCase();
+    } catch (_e) {
+      return null;
+    }
+  };
+  var parseStayTotal = (rateText, priceText) => {
+    const current = rateText.match(CURRENT_PRICE_RE);
+    if (current)
+      return parseMoney(current[1]);
+    const amounts = Array.from(priceText.matchAll(MONEY_RE), (match) => parseMoney(match[1])).filter((value) => value !== null);
+    return amounts.length ? amounts[amounts.length - 1] : null;
+  };
+  var isRecord = (value) => typeof value === "object" && value !== null;
+  var parseMarkerProps = (props) => {
+    if (!isRecord(props) || !isRecord(props.data) || props.data.type !== "property")
+      return null;
+    const info = props.data.data;
+    if (!isRecord(info))
+      return null;
+    const { title, reviewScore, reviewCount, propertyPageUrl } = info;
+    if (typeof reviewScore !== "number" || typeof reviewCount !== "number")
+      return null;
+    if (!(reviewScore > 0) || !(reviewCount > 0) || typeof propertyPageUrl !== "string")
+      return null;
+    const key = hotelKeyFromUrl(propertyPageUrl);
+    if (!key)
+      return null;
+    return {
+      key,
+      title: typeof title === "string" ? title : "",
+      rating: reviewScore,
+      reviewCount
+    };
+  };
+
   // src/booking.com/booking-score.user.ts
   var STYLE_ID = "booking-score-style";
   var LIST_CARD_SELECTOR = '[data-testid="property-card"]';
@@ -588,23 +637,13 @@
     white-space: nowrap;
   }
 `;
-  var parseMoney = (value) => {
-    const parsed = Number.parseFloat(value.replace(/[$,]/g, ""));
-    return Number.isFinite(parsed) ? parsed : null;
-  };
   var getCardTitle = (card) => {
     const titleEl = card.querySelector('[data-testid="title"], [data-testid="header-title"]');
     return normalizeWhitespace(titleEl?.textContent).replace(/\s*Opens in new window\s*/gi, "").trim();
   };
   var getCardKey = (card, title, priceTotal) => {
     const href = card.querySelector('a[href*="/hotel/"]')?.href;
-    if (href) {
-      try {
-        const url = new URL(href);
-        return url.pathname.replace(/\.[a-z]+$/i, "").toLowerCase();
-      } catch (_e) {}
-    }
-    return `${title.toLowerCase()}|${priceTotal ?? ""}`;
+    return href && hotelKeyFromUrl(href) || `${title.toLowerCase()}|${priceTotal ?? ""}`;
   };
   var extractRatingData = (card) => {
     const reviewText = normalizeWhitespace(card.querySelector('[data-testid="review-score"]')?.textContent);
@@ -618,31 +657,10 @@
       reviewCount: parseReviewCount(reviewMatch[2])
     };
   };
-  var parseNights = (card) => {
-    const nightsText = normalizeWhitespace(card.querySelector('[data-testid="price-for-x-nights"]')?.textContent);
-    const match = nightsText.match(/(\d+)\s+nights?/i) ?? card.innerText.match(/(\d+)\s+nights?/i);
-    if (!match)
-      return null;
-    const nights = Number.parseInt(match[1], 10);
-    return Number.isFinite(nights) && nights > 0 ? nights : null;
-  };
   var parsePriceTotal = (card) => {
-    const priceArea = card.querySelector('[data-testid="availability-rate-wrapper"]') ?? card.querySelector('[data-testid="availability-container"]') ?? card;
-    const text = normalizeWhitespace(priceArea.innerText || priceArea.textContent);
-    const explicitMatch = text.match(/Current price\s*\$\s*([\d,]+(?:\.\d{1,2})?)/i) ?? text.match(/\bPrice\s*\$\s*([\d,]+(?:\.\d{1,2})?)/i);
-    if (explicitMatch)
-      return parseMoney(explicitMatch[1]);
-    const perNightText = normalizeWhitespace(card.querySelector('[data-testid="price-and-discounted-price"]')?.textContent);
-    const perNightMatch = perNightText.match(/\$\s*([\d,]+(?:\.\d{1,2})?)/);
-    const nights = parseNights(card);
-    if (perNightMatch && nights) {
-      const perNight = parseMoney(perNightMatch[1]);
-      if (perNight !== null)
-        return Math.round(perNight * nights);
-    }
-    const beforeNights = text.split(/\d+\s+nights?/i)[0] ?? text;
-    const amounts = Array.from(beforeNights.matchAll(/\$\s*([\d,]+(?:\.\d{1,2})?)/g), (match) => parseMoney(match[1])).filter((value) => value !== null);
-    return amounts.length ? amounts[amounts.length - 1] : null;
+    const rateArea = card.querySelector('[data-testid="availability-rate-wrapper"]') ?? card.querySelector('[data-testid="availability-container"]') ?? card;
+    const priceEl = card.querySelector('[data-testid="price-and-discounted-price"]');
+    return parseStayTotal(normalizeWhitespace(rateArea.innerText || rateArea.textContent), normalizeWhitespace(priceEl?.textContent));
   };
   var parseCard = (card) => {
     const title = getCardTitle(card);
@@ -684,54 +702,48 @@
     card.dataset.bkScore = score.lb.toFixed(6);
     card.dataset.bkScoreRel = score.rel.toFixed(6);
   };
-  var getMarkerPrice = (marker) => {
-    const raw = normalizeWhitespace(marker.querySelector("span")?.textContent ?? marker.textContent);
-    const match = raw.match(/\$\s*([\d,]+(?:\.\d{1,2})?)/);
-    return match ? parseMoney(match[1]) : null;
+  var FIBER_DEPTH = 10;
+  var readMarkerProps = (marker) => {
+    const fiberKey = Object.keys(marker).find((key) => key.startsWith("__reactFiber$"));
+    if (!fiberKey)
+      return null;
+    let fiber = marker[fiberKey];
+    for (let depth = 0;fiber && depth < FIBER_DEPTH; depth += 1) {
+      const parsed = parseMarkerProps(fiber.memoizedProps);
+      if (parsed)
+        return parsed;
+      fiber = fiber.return ?? null;
+    }
+    return null;
   };
-  var buildPinScoreMap = (scores) => {
-    const pinScores = new Map;
-    scores.forEach((score) => {
-      if (score.priceTotal === null)
-        return;
-      const priceKey = Math.round(score.priceTotal);
-      const existing = pinScores.get(priceKey);
-      if (!existing) {
-        pinScores.set(priceKey, { lb: score.lb, rel: score.rel, count: 1 });
-        return;
-      }
-      const nextCount = existing.count + 1;
-      existing.lb = (existing.lb * existing.count + score.lb) / nextCount;
-      existing.rel = (existing.rel * existing.count + score.rel) / nextCount;
-      existing.count = nextCount;
-    });
-    return pinScores;
-  };
-  var upsertPinScores = (pinScores) => {
-    document.querySelectorAll(MARKER_SELECTOR).forEach((marker) => {
-      const price = getMarkerPrice(marker);
-      const score = price === null ? null : pinScores.get(Math.round(price));
-      const existing = marker.querySelector(".bk-score-pin-pill");
-      if (!score) {
-        existing?.remove();
-        marker.classList.remove("bk-score-marker");
-        return;
-      }
-      if (!marker.classList.contains("bk-score-marker"))
-        marker.classList.add("bk-score-marker");
-      upsertScorePill(marker, (pill) => marker.appendChild(pill), {
-        className: "bk-score-pin-pill",
-        text: toRating(score.lb),
-        title: `Booking score ${toRating(score.lb)}`,
-        rel: score.rel
-      });
+  var parseMarkers = () => Array.from(document.querySelectorAll(MARKER_SELECTOR)).flatMap((marker) => {
+    const parsed = readMarkerProps(marker);
+    return parsed ? [{ ...parsed, marker }] : [];
+  });
+  var upsertPinScore = (marker, score) => {
+    if (!score) {
+      marker.querySelector(".bk-score-pin-pill")?.remove();
+      marker.classList.remove("bk-score-marker");
+      return;
+    }
+    if (!marker.classList.contains("bk-score-marker"))
+      marker.classList.add("bk-score-marker");
+    upsertScorePill(marker, (pill) => marker.appendChild(pill), {
+      className: "bk-score-pin-pill",
+      text: toRating(score.lb),
+      title: `Score ${toRating(score.lb)} | ${score.rating.toFixed(1)} Booking rating | ` + `${score.reviewCount.toLocaleString()} reviews`,
+      rel: score.rel
     });
   };
   var processCards = () => {
     injectCSS(STYLE_ID, CSS);
     const cards = Array.from(document.querySelectorAll(CARD_SELECTOR));
     const parsedCards = cards.map(parseCard).filter((entry) => entry !== null);
-    const scores = scoreEntries(parsedCards);
+    const markers = parseMarkers();
+    const scores = scoreEntries([
+      ...parsedCards,
+      ...markers.map((entry) => ({ ...entry, priceTotal: null }))
+    ]);
     const scoresByKey = new Map(scores.map((score) => [score.key, score]));
     const ratios = medianPriceRatios(scores.map((score) => score.priceTotal));
     const ratioByKey = new Map(scores.map((score, i) => [score.key, ratios[i]]));
@@ -740,7 +752,7 @@
       if (score)
         upsertCardScore(entry.card, score, ratioByKey.get(entry.key) ?? null);
     });
-    upsertPinScores(buildPinScoreMap(scores));
+    markers.forEach((entry) => upsertPinScore(entry.marker, scoresByKey.get(entry.key)));
     sortListCards(parsedCards, scoresByKey, ratioByKey);
   };
   var sortListCards = (parsedCards, scoresByKey, ratioByKey) => {

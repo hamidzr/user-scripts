@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Investments: Origin holdings
 // @namespace    https://investments.lbyte.app/
-// @version      2
-// @description  Download your Origin holdings as a file the Investments app imports
+// @version      3
+// @description  Download your Origin holdings as a file the Investments app imports (free with a Latent Byte account)
 // @match        https://app.useorigin.com/*
 // @grant        none
 // @inject-into  page

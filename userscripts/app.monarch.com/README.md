@@ -33,6 +33,8 @@ Adds an **Export CSV** button next to Accounts on the investment holdings page (
 
 Downloads your Monarch holdings as a file the [Investments](https://investments.lbyte.app) app imports.
 
+Importing the file needs a free Latent Byte account. Want to see the result first? Open the [sample run](https://investments.lbyte.app/sample), no account needed.
+
 - adds a **Download holdings for Investments** button, which turns on once you open the Holdings page
 - keeps only the two holdings responses the page already loads, saved as a small HAR file with no headers or cookies
 - file name: `monarch-holdings-YYYY-MM-DD.json`; import it on the Investments Import page
@@ -41,6 +43,8 @@ Downloads your Monarch holdings as a file the [Investments](https://investments.
 ## Investments: Monarch accounts
 
 Downloads your Monarch account list, with the institution of each account, for the [Investments](https://investments.lbyte.app) app.
+
+Importing the file needs a free Latent Byte account. Want to see the result first? Open the [sample run](https://investments.lbyte.app/sample), no account needed.
 
 - adds a **Download accounts for Investments** button
 - asks Monarch for the accounts it shows you, using the page's signed-in session
