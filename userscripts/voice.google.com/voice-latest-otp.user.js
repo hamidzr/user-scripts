@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/voice.google.com/voice-latest-otp.user.js
-// @version              1.3.2
+// @version              1.3.3
 // ==/UserScript==
 
 'use strict';
@@ -391,6 +391,11 @@ click to copy`;
   // src/lib/otp.ts
   var KEYWORD_RE = /\b(?:code|passcode|pin|otp|one[- ]time|verif\w*|auth\w*|sign[- ]?in|log[- ]?in|security|2fa|token)\b/gi;
   var CANDIDATE_RE = /(?<![\w$.,-])(\d{3}[- ]\d{3}|\d{4,8})(?![\w%]|[.,:-]\d)/g;
+  var PHONE_RE = /(?:\+?1[-. ]?)?(?:\(\d{3}\) ?|\d{3}[-. ])\d{3}[-. ]\d{4}(?!\d)/g;
+  var ACCOUNT_TAIL_RE = /(?:\bending(?:\s+in)?|\bends?\s+(?:in|with)|\blast\s+(?:4|four)(?:\s+digits)?|\bcard|\bacct|\baccount|[*x•]{2,})\s*[:#]?\s*$/i;
+  var DIRECT_CODE_RE = /\b(?:code|passcode|pin|otp)\s*(?:is\s*)?[:#]?\s*$/i;
+  var YEAR_RE = /^(?:19|20)\d{2}$/;
+  var CONTEXT_CHARS = 30;
   var PHRASE_RES = [
     /\buse (\d{3}[- ]\d{3}|\d{4,8}) to\b/i,
     /(?<![\w$.,-])(\d{3}[- ]\d{3}|\d{4,8}) is your\b/i
@@ -405,10 +410,16 @@ click to copy`;
     const keywordIdx = [...normalized.matchAll(KEYWORD_RE)].map((m) => m.index ?? 0);
     if (!keywordIdx.length)
       return null;
+    const masked = normalized.replace(PHONE_RE, (phone) => " ".repeat(phone.length));
     let best = null;
-    for (const m of normalized.matchAll(CANDIDATE_RE)) {
+    for (const m of masked.matchAll(CANDIDATE_RE)) {
       const start = m.index ?? 0;
       const end = start + m[0].length;
+      const before = masked.slice(Math.max(0, start - CONTEXT_CHARS), start);
+      if (ACCOUNT_TAIL_RE.test(before))
+        continue;
+      if (YEAR_RE.test(m[1]) && !DIRECT_CODE_RE.test(before))
+        continue;
       const dist = Math.min(...keywordIdx.map((k) => k >= end ? k - end : Math.max(0, start - k)));
       if (!best || dist < best.dist)
         best = { code: m[1].replace(/[- ]/g, ""), dist };

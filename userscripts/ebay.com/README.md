@@ -6,7 +6,7 @@ Scripts for eBay: keep filters when you refine a search, highlight your search w
 
 Keeps your filters when you refine a search and highlights your search terms in listing titles.
 
-- keeps active filters when you submit a new query from the search bar on a results page
+- keeps active filters when you submit a new query from the search bar on a results page, and starts the new results on page one
 - adds a red "Reset & Search" button next to the Search button to run the query with all filters cleared
 - highlights search words in listing titles in yellow
 - highlights excluded words (`-word`) in red when they still appear in a title

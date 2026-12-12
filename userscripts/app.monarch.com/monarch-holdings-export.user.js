@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/app.monarch.com/monarch-holdings-export.user.js
-// @version              1.1.1
+// @version              1.1.2
 // ==/UserScript==
 
 'use strict';
@@ -44,8 +44,13 @@
   var exports_monarch_holdings_export_user = {};
 
   // src/lib/csv.ts
+  var FORMULA_START_RE = /^[=+\-@\t\r]/;
+  var NUMERIC_RE = /^[+-]?[$€£]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)%?$|^[+-]$/;
   var escapeCsv = (value) => {
-    const text = String(value);
+    let text = String(value);
+    if (typeof value === "string" && FORMULA_START_RE.test(text) && !NUMERIC_RE.test(text)) {
+      text = `'${text}`;
+    }
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   var toCsv = (header, rows) => [header, ...rows].map((row) => row.map(escapeCsv).join(",")).join(`

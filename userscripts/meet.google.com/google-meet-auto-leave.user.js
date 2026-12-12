@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/meet.google.com/google-meet-auto-leave.user.js
-// @version              1.1.1
+// @version              1.1.2
 // ==/UserScript==
 
 'use strict';
@@ -41,44 +41,71 @@
 
   // src/meet.google.com/google-meet-auto-leave.user.ts
   var exports_google_meet_auto_leave_user = {};
+
+  // src/meet.google.com/google-meet-auto-leave.helpers.ts
+  var readParticipantCount = (doc) => {
+    const peopleSpan = doc.getElementById("DPUxh-nav9Xe");
+    const trayMatch = peopleSpan?.parentElement?.textContent?.trim().match(/People(\d+)/);
+    if (trayMatch)
+      return { count: parseInt(trayMatch[1], 10), source: "total" };
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      if (walker.currentNode.textContent?.trim() !== "People")
+        continue;
+      const gp = walker.currentNode.parentElement?.parentElement;
+      const m = gp?.textContent?.trim().match(/People(\d+)/);
+      if (m)
+        return { count: parseInt(m[1], 10), source: "total" };
+    }
+    const ids = new Set(Array.from(doc.querySelectorAll("[data-participant-id]")).map((e) => e.dataset.participantId));
+    if (ids.size > 0)
+      return { count: ids.size, source: "tiles" };
+    return null;
+  };
+  var createDropState = () => ({ baseline: {}, last: {}, pendingSource: null });
+  var evaluateDrop = (baseline, prev, count) => {
+    if (count <= 1 && baseline !== undefined && baseline > 1) {
+      return "You're the only one left in this meeting";
+    }
+    if (baseline !== undefined && baseline >= 6 && prev !== undefined && prev > 1) {
+      const dropped = prev - count;
+      const dropPercent = dropped / prev;
+      if (dropPercent >= 0.5 && dropped >= 2) {
+        return `${dropped} of ${prev} participants just left (${Math.round(dropPercent * 100)}% drop)`;
+      }
+    }
+    return null;
+  };
+  var stepDropDetector = (state, reading) => {
+    if (!reading) {
+      state.pendingSource = null;
+      return null;
+    }
+    const { count, source } = reading;
+    const reason = source === "total" ? evaluateDrop(state.baseline[source], state.last[source], count) : null;
+    if (!reason) {
+      state.baseline[source] = Math.max(state.baseline[source] ?? 0, count);
+      state.last[source] = count;
+      state.pendingSource = null;
+      return null;
+    }
+    if (state.pendingSource === source) {
+      state.pendingSource = null;
+      return reason;
+    }
+    state.pendingSource = source;
+    return null;
+  };
+
+  // src/meet.google.com/google-meet-auto-leave.user.ts
   var TAG = "[Meet Leave Detector]";
   var POLL_INTERVAL = 5000;
   var COUNTDOWN_SECONDS = 3;
   var STABILIZE_DELAY = 15000;
-  var countHistory = [];
-  var baselineCount = null;
+  var dropState = createDropState();
   var alerted = false;
   var monitoring = false;
   var pollTimer = null;
-  var getParticipantCount = () => {
-    const peopleSpan = document.getElementById("DPUxh-nav9Xe");
-    if (peopleSpan) {
-      const parent = peopleSpan.parentElement;
-      if (parent) {
-        const m = parent.textContent?.trim().match(/People(\d+)/);
-        if (m)
-          return parseInt(m[1], 10);
-      }
-    }
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      const t = walker.currentNode.textContent?.trim();
-      if (t === "People") {
-        const gp = walker.currentNode.parentElement?.parentElement;
-        if (gp) {
-          const m = gp.textContent?.trim().match(/People(\d+)/);
-          if (m)
-            return parseInt(m[1], 10);
-        }
-      }
-    }
-    const ids = new Set([...document.querySelectorAll("[data-participant-id]")].map((e) => e.dataset.participantId));
-    if (ids.size > 0)
-      return ids.size;
-    if (document.querySelector('button[aria-label="Leave call"]'))
-      return 1;
-    return null;
-  };
   var leaveMeeting = () => {
     const btn = document.querySelector('button[aria-label="Leave call"]');
     if (btn) {
@@ -165,42 +192,16 @@
       overlay.remove();
       console.log(TAG, "user cancelled leave");
       alerted = false;
-      const current = getParticipantCount();
-      if (current !== null) {
-        baselineCount = current;
-        countHistory = [{ count: current, time: Date.now() }];
-      }
+      dropState = createDropState();
+      stepDropDetector(dropState, readParticipantCount(document));
     });
   };
-  var evaluateDrop = (prevCount, currentCount) => {
-    if (currentCount <= 1 && baselineCount !== null && baselineCount > 1) {
-      return "You're the only one left in this meeting";
-    }
-    if (baselineCount !== null && baselineCount >= 6) {
-      if (prevCount !== null && prevCount > 1) {
-        const dropped = prevCount - currentCount;
-        const dropPercent = dropped / prevCount;
-        if (dropPercent >= 0.5 && dropped >= 2) {
-          return `${dropped} of ${prevCount} participants just left (${Math.round(dropPercent * 100)}% drop)`;
-        }
-      }
-    }
-    return null;
-  };
   var poll = () => {
-    const count = getParticipantCount();
-    if (count === null)
+    if (alerted)
       return;
-    const now = Date.now();
-    const prev = countHistory.length > 0 ? countHistory[countHistory.length - 1] : null;
-    if (baselineCount === null || count > baselineCount) {
-      baselineCount = count;
-    }
-    countHistory.push({ count, time: now });
-    if (countHistory.length > 60)
-      countHistory.shift();
-    console.log(TAG, `count=${count} baseline=${baselineCount} prev=${prev?.count ?? "?"}`);
-    const reason = evaluateDrop(prev?.count ?? null, count);
+    const reading = readParticipantCount(document);
+    const reason = stepDropDetector(dropState, reading);
+    console.log(TAG, reading ? `count=${reading.count} (${reading.source})` : "count unknown", `baseline=${JSON.stringify(dropState.baseline)}`);
     if (reason)
       promptLeave(reason);
   };
@@ -212,11 +213,8 @@
     console.log(TAG, `in meeting, waiting ${STABILIZE_DELAY / 1000}s before monitoring`);
     setTimeout(() => {
       console.log(TAG, "monitoring started");
-      const initial = getParticipantCount();
-      if (initial !== null) {
-        baselineCount = initial;
-        countHistory = [{ count: initial, time: Date.now() }];
-      }
+      dropState = createDropState();
+      stepDropDetector(dropState, readParticipantCount(document));
       pollTimer = setInterval(poll, POLL_INTERVAL);
     }, STABILIZE_DELAY);
   };
@@ -228,8 +226,7 @@
       clearInterval(pollTimer);
       pollTimer = null;
     }
-    countHistory = [];
-    baselineCount = null;
+    dropState = createDropState();
     alerted = false;
     console.log(TAG, "monitoring stopped");
   };

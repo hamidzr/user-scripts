@@ -13,7 +13,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/datadoghq.com/datadog-log-title.user.js
-// @version              0.2.1
+// @version              0.2.2
 // ==/UserScript==
 
 'use strict';
@@ -125,6 +125,25 @@
     };
   };
 
+  // src/datadoghq.com/datadog-log-title.helpers.ts
+  var SENTINEL = "​";
+  var SEP = " · ";
+  var PREFIX_END = `${SEP}${SENTINEL}`;
+  var stripOurs = (title) => {
+    if (!title.startsWith(SENTINEL))
+      return title;
+    const end = title.indexOf(PREFIX_END, SENTINEL.length);
+    if (end >= 0)
+      return title.slice(end + PREFIX_END.length);
+    const idx = title.indexOf(SEP);
+    return idx > 0 ? title.slice(idx + SEP.length) : title.slice(SENTINEL.length);
+  };
+  var withPrefix = (title, prefix) => {
+    const base = stripOurs(title);
+    const clean = prefix.replaceAll(SENTINEL, "");
+    return clean ? `${SENTINEL}${clean}${PREFIX_END}${base}` : base;
+  };
+
   // src/datadoghq.com/datadog-log-title.user.ts
   var FACET_ORDER = [
     {
@@ -138,8 +157,6 @@
     { key: "index" }
   ];
   var KEYWORD_MAX_LEN = 30;
-  var SENTINEL = "​";
-  var SEP = " · ";
   var SAVED_VIEW_PARAM = "saved-view-id";
   var SAVED_VIEW_TITLE_SEL = ".druids_saved-views_saved-views-title__title";
   var SAVED_VIEW_POLL_MS = 250;
@@ -204,12 +221,6 @@
       parts.push(`"${kw}"`);
     return parts.join(" ");
   };
-  var stripOurs = (title) => {
-    if (!title.startsWith(SENTINEL))
-      return title;
-    const idx = title.indexOf(SEP);
-    return idx > 0 ? title.slice(idx + SEP.length) : title.slice(SENTINEL.length);
-  };
   var savedViewPollTimer;
   var savedViewPolls = 0;
   var applyTitle = () => {
@@ -217,10 +228,8 @@
     const savedViewActive = url.searchParams.has(SAVED_VIEW_PARAM);
     const savedViewName = savedViewActive ? getSavedViewName() : "";
     const prefix = savedViewName || buildPrefix(url);
-    const current = document.title;
-    const base = stripOurs(current);
-    const next = prefix ? `${SENTINEL}${prefix}${SEP}${base}` : base;
-    if (next !== current)
+    const next = withPrefix(document.title, prefix);
+    if (next !== document.title)
       document.title = next;
     if (savedViewPollTimer !== undefined) {
       clearTimeout(savedViewPollTimer);

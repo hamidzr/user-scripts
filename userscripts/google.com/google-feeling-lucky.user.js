@@ -5,59 +5,50 @@
 // @downloadURL          https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-feeling-lucky.user.js
 // @grant                none
 // @license              MIT
-// @match                https://*.google.com/search?q=*
-// @match                https://*.google.com/url?q=*
+// @match                https://www.google.com/search?q=*
+// @match                https://www.google.com/url?q=*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-feeling-lucky.user.js
-// @version              0.1.1
+// @version              0.1.2
 // ==/UserScript==
 
 'use strict';
 (() => {
-  var __defProp = Object.defineProperty;
-  var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-  var __hasOwnProp = Object.prototype.hasOwnProperty;
-  function __accessProp(key) {
-    return this[key];
-  }
-  var __toCommonJS = (from) => {
-    var entry = (__moduleCache ??= new WeakMap).get(from), desc;
-    if (entry)
-      return entry;
-    entry = __defProp({}, "__esModule", { value: true });
-    if (from && typeof from === "object" || typeof from === "function") {
-      for (var key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(entry, key))
-          __defProp(entry, key, {
-            get: __accessProp.bind(from, key),
-            enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-          });
+
+  // src/google.com/google-feeling-lucky.helpers.ts
+  var NAVIGABLE_PROTOCOLS = new Set(["http:", "https:"]);
+  var toNavigableUrl = (raw) => {
+    if (!raw)
+      return null;
+    let parsed;
+    try {
+      parsed = new URL(raw);
+    } catch (_e) {
+      return null;
     }
-    __moduleCache.set(from, entry);
-    return entry;
+    return NAVIGABLE_PROTOCOLS.has(parsed.protocol) ? parsed.href : null;
   };
-  var __moduleCache;
+  var getRedirectTarget = (url) => {
+    if (url.pathname !== "/url")
+      return null;
+    return toNavigableUrl(url.searchParams.get("q"));
+  };
+  var isLuckySearch = (url) => url.pathname === "/search" && url.searchParams.has("btnI");
 
   // src/google.com/google-feeling-lucky.user.ts
-  var exports_google_feeling_lucky_user = {};
-  var redirectToUrl = (url) => {
-    console.log(`Redirecting to ${url}`);
-    window.location.href = url;
+  var redirectToUrl = (target) => {
+    console.log(`Redirecting to ${target}`);
+    window.location.href = target;
   };
   var url = new URL(window.location.href);
-  var isAluckyQuery = url.href.replace(/[^a-zA-Z0-9 ]/g, "").toLowerCase().includes("feelinglucky");
-  if (isAluckyQuery) {
+  if (isLuckySearch(url)) {
     const firstResult = document.querySelector("div.g > div > div > div > a");
-    if (firstResult) {
-      redirectToUrl(firstResult.href);
-    }
+    const target = toNavigableUrl(firstResult?.href);
+    if (target)
+      redirectToUrl(target);
   }
-  if (url.pathname === "/url") {
-    const urlParam = url.searchParams.get("q");
-    if (urlParam) {
-      redirectToUrl(urlParam);
-    }
-  }
+  var redirectTarget = getRedirectTarget(url);
+  if (redirectTarget)
+    redirectToUrl(redirectTarget);
 })();

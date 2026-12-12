@@ -12,7 +12,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-end
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/ebay.com/ebay-search.user.js
-// @version              1.3.3
+// @version              1.3.4
 // ==/UserScript==
 
 'use strict';
@@ -123,28 +123,51 @@
   var shouldPreserveSearchFilters = (pathname) => pathname === "/sch/i.html";
   var NEG_OPEN = '<span style="background-color: #ff6b6b; color: white; padding: 2px 4px; border-radius: 2px; font-weight: bold;">';
   var POS_OPEN = '<span style="background-color: #ffeb3b; color: #000; padding: 2px 4px; border-radius: 2px;">';
+  var NEW_SEARCH_DROP_PARAMS = ["_pgn", "_skc"];
+  var buildNewSearchUrl = (href, query) => {
+    const url = new URL(href);
+    const params = new URLSearchParams(url.search);
+    params.set("_nkw", query);
+    NEW_SEARCH_DROP_PARAMS.forEach((key) => params.delete(key));
+    return `${url.pathname}?${params.toString()}`;
+  };
+  var findRanges = (text, keywords) => {
+    const ranges = [];
+    keywords.forEach((keyword) => {
+      if (!keyword)
+        return;
+      for (const m of text.matchAll(new RegExp(escapeRegExp(keyword), "gi"))) {
+        const start = m.index ?? 0;
+        ranges.push({ start, end: start + m[0].length });
+      }
+    });
+    ranges.sort((a, b) => a.start - b.start || a.end - b.end);
+    const merged = [];
+    for (const r of ranges) {
+      const last = merged[merged.length - 1];
+      if (last && r.start <= last.end)
+        last.end = Math.max(last.end, r.end);
+      else
+        merged.push({ ...r });
+    }
+    return merged;
+  };
+  var overlaps = (a, b) => a.start < b.end && b.start < a.end;
   var buildHighlightedHtml = (text, positiveKeywords, negativeKeywords) => {
-    let workingText = text;
-    negativeKeywords.forEach((keyword) => {
-      if (!keyword)
-        return;
-      const regex = new RegExp(`(${escapeRegExp(keyword)})`, "gi");
-      workingText = workingText.replace(regex, "##NEG_START##$1##NEG_END##");
-    });
-    positiveKeywords.forEach((keyword) => {
-      if (!keyword)
-        return;
-      const regex = new RegExp(`(${escapeRegExp(keyword)})`, "gi");
-      workingText = workingText.replace(regex, (_match, p1, offset) => {
-        const beforeText = workingText.substring(0, offset);
-        const negStartCount = (beforeText.match(/##NEG_START##/g) ?? []).length;
-        const negEndCount = (beforeText.match(/##NEG_END##/g) ?? []).length;
-        if (negStartCount > negEndCount)
-          return p1;
-        return "##POS_START##" + p1 + "##POS_END##";
-      });
-    });
-    return escapeHtml(workingText).replace(/##NEG_START##/g, NEG_OPEN).replace(/##NEG_END##/g, "</span>").replace(/##POS_START##/g, POS_OPEN).replace(/##POS_END##/g, "</span>");
+    const negRanges = findRanges(text, negativeKeywords);
+    const posRanges = findRanges(text, positiveKeywords).filter((pos) => !negRanges.some((neg) => overlaps(pos, neg)));
+    const ranges = [
+      ...negRanges.map((r) => ({ ...r, open: NEG_OPEN })),
+      ...posRanges.map((r) => ({ ...r, open: POS_OPEN }))
+    ].sort((a, b) => a.start - b.start);
+    let html = "";
+    let last = 0;
+    for (const r of ranges) {
+      html += escapeHtml(text.slice(last, r.start));
+      html += `${r.open}${escapeHtml(text.slice(r.start, r.end))}</span>`;
+      last = r.end;
+    }
+    return html + escapeHtml(text.slice(last));
   };
 
   // src/ebay.com/ebay-search.user.ts
@@ -183,11 +206,7 @@
     searchForm.addEventListener("submit", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const searchQuery = searchInput.value;
-      const currentUrl = new URL(window.location.href);
-      const params = new URLSearchParams(currentUrl.search);
-      params.set("_nkw", searchQuery);
-      window.location.href = currentUrl.pathname + "?" + params.toString();
+      window.location.href = buildNewSearchUrl(window.location.href, searchInput.value);
     }, true);
   };
   var addResetSearchButton = () => {

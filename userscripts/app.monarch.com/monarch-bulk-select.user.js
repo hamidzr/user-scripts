@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/app.monarch.com/monarch-bulk-select.user.js
-// @version              1.1.2
+// @version              1.1.3
 // ==/UserScript==
 
 'use strict';
@@ -44,8 +44,13 @@
   var exports_monarch_bulk_select_user = {};
 
   // src/lib/csv.ts
+  var FORMULA_START_RE = /^[=+\-@\t\r]/;
+  var NUMERIC_RE = /^[+-]?[$€£]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)%?$|^[+-]$/;
   var escapeCsv = (value) => {
-    const text = String(value);
+    let text = String(value);
+    if (typeof value === "string" && FORMULA_START_RE.test(text) && !NUMERIC_RE.test(text)) {
+      text = `'${text}`;
+    }
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   var toCsv = (header, rows) => [header, ...rows].map((row) => row.map(escapeCsv).join(",")).join(`
@@ -82,6 +87,23 @@
   var sleep = (ms) => new Promise((resolve) => {
     window.setTimeout(resolve, ms);
   });
+
+  // src/app.monarch.com/monarch-bulk-select.helpers.ts
+  var mergeExportRow = (existing, next) => existing?.date && !next.date ? { ...next, date: existing.date } : next;
+  var fillRowDates = (rows, headers) => {
+    const sorted = Array.from(headers).sort((a, b) => a[0] - b[0]);
+    return rows.map((row) => {
+      if (row.date)
+        return row;
+      let date = "";
+      for (const [index, headerDate] of sorted) {
+        if (index > row.listIndex)
+          break;
+        date = headerDate;
+      }
+      return date ? { ...row, date } : row;
+    });
+  };
 
   // src/app.monarch.com/monarch-bulk-select.user.ts
   var ROW_SEL = 'div[class*="TransactionsList__TransactionRowContainer"]';
@@ -278,7 +300,7 @@
     ]),
     amount: getFirstText(row, ['[class*="TransactionOverview__Amount"]'])
   });
-  var getMountedSelectedRows = (listRoot) => {
+  var getMountedSelectedRows = (listRoot, headers) => {
     const items = Array.from(listRoot.querySelectorAll("[data-index]")).sort((a, b) => Number(a.getAttribute("data-index") ?? 0) - Number(b.getAttribute("data-index") ?? 0));
     const rows = [];
     let currentDate = "";
@@ -286,6 +308,7 @@
       const header = item.querySelector(SECTION_HEADER_SEL);
       if (header) {
         currentDate = parseDateHeader(header);
+        headers.set(Number(item.getAttribute("data-index") ?? -1), currentDate);
         continue;
       }
       const row = item.querySelector(ROW_SEL);
@@ -304,14 +327,15 @@
       throw new Error("could not find Monarch transaction list");
     }
     const rowsByIndex = new Map;
+    const headers = new Map;
     const originalTop = scrollRoot.scrollTop;
     const scrollStep = Math.max(200, Math.floor(scrollRoot.clientHeight * 0.75));
     try {
       scrollRoot.scrollTop = 0;
       await sleep(SCAN_DELAY_MS * 2);
       for (let attempt = 0;attempt < MAX_SCAN_STEPS; attempt += 1) {
-        for (const row of getMountedSelectedRows(listRoot)) {
-          rowsByIndex.set(row.listIndex, row);
+        for (const row of getMountedSelectedRows(listRoot, headers)) {
+          rowsByIndex.set(row.listIndex, mergeExportRow(rowsByIndex.get(row.listIndex), row));
         }
         if (expectedCount !== null && rowsByIndex.size >= expectedCount)
           break;
@@ -327,7 +351,7 @@
     } finally {
       scrollRoot.scrollTop = originalTop;
     }
-    return Array.from(rowsByIndex.values()).sort((a, b) => a.listIndex - b.listIndex);
+    return fillRowDates(Array.from(rowsByIndex.values()), headers).sort((a, b) => a.listIndex - b.listIndex);
   };
   var exportRowsCsv = (rows) => {
     const csv = toCsv(CSV_HEADERS, rows.map((row) => [

@@ -6,7 +6,7 @@ Shortcuts for Google Travel, Flights, Maps and Search: booking links on hotel pa
 
 Adds quick search links to the header of a hotel page on `google.com/travel/*`.
 
-- adds Booking, Expedia, and Super buttons right under the hotel name
+- adds Launcher, Booking, Expedia, and Super buttons right under the hotel name
 - builds each link from the hotel name, address, city, and country on the page
 - carries over check-in and check-out dates and the adult count when Google Travel shows them
 - updates when you move between hotels without a page reload
@@ -20,6 +20,8 @@ Shows the usual weather for your travel month on Google Flights Explore, from [R
 
 - adds a line under each destination card: temperature range, rainy days, and sunshine for the month the trip starts
 - adds a short version to the price labels on the map
+- works for flexible and specific-date searches, taking the month from the date field when cards carry no date
+- tells same-name cities apart by where Google puts them on the map (Valencia, Spain, not Venezuela), and falls back to the closest Roamline town for an island or a name Roamline spells differently, naming that town on the card and marking the map label with ≈
 - links each card to the city's Roamline page
 - shows Fahrenheit for US English browsers and Celsius everywhere else
 - needs no account; it reads Roamline's public climate data and caches it for a day
@@ -38,8 +40,9 @@ Adds an "Add to Roamline" button to Google Maps place pages, so a place you find
 
 Skips the results page for "Feeling Lucky" style searches.
 
-- on `google.com/search?q=...`, if the URL mentions "feeling lucky" (for example from the I'm Feeling Lucky button), opens the first result automatically
-- on `google.com/url?q=...` redirect pages, jumps straight to the target URL
+- on `www.google.com/search?q=...` pages opened by the I'm Feeling Lucky button (the `btnI` parameter), opens the first result automatically
+- on `www.google.com/url?q=...` redirect pages, jumps straight to the target URL
+- only follows `http` and `https` links; anything else stays on Google
 
 ## Limitations
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                 Booking Listing Score
 // @author               AZ
-// @description          conservative review-count-aware scores for Booking.com list cards and map pins, with score and value sorting
+// @description          conservative review-count-aware scores for Booking.com list cards and map pins, with score/value sorting and a min-reviews filter
 // @downloadURL          https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-score.user.js
 // @grant                none
 // @license              MIT
@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-body
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-score.user.js
-// @version              0.3.3
+// @version              0.4.1
 // ==/UserScript==
 
 'use strict';
@@ -210,6 +210,76 @@
     };
   };
 
+  // src/lib/store.ts
+  var LOCAL_STORAGE_ADAPTER = {
+    name: "localStorage",
+    readText: (key) => {
+      return localStorage.getItem(key);
+    },
+    writeText: (key, value) => {
+      localStorage.setItem(key, value);
+    }
+  };
+  var getAdapters = (adapters) => {
+    return adapters?.length ? adapters : [LOCAL_STORAGE_ADAPTER];
+  };
+  var reportError = (opts, error, ctx) => {
+    opts?.onError?.(error, ctx);
+  };
+  var readRawStore = (key, opts) => {
+    for (const adapter of getAdapters(opts?.adapters)) {
+      try {
+        return adapter.readText(key);
+      } catch (error) {
+        reportError(opts, error, {
+          action: "read",
+          adapterName: adapter.name,
+          key
+        });
+      }
+    }
+    return null;
+  };
+  var readTextStore = (key, fallback, opts) => {
+    const value = readRawStore(key, opts);
+    return value === null ? fallback : value;
+  };
+  var writeTextStore = (key, value, opts) => {
+    for (const adapter of getAdapters(opts?.adapters)) {
+      try {
+        adapter.writeText(key, value);
+        return true;
+      } catch (error) {
+        reportError(opts, error, {
+          action: "write",
+          adapterName: adapter.name,
+          key
+        });
+      }
+    }
+    return false;
+  };
+
+  // src/lib/min-reviews.ts
+  var MIN_REVIEWS_HIDDEN_CLASS = "lb-min-reviews-hidden";
+  var MIN_REVIEWS_STYLE_ID = "lb-min-reviews-style";
+  var parseMinReviews = (value) => {
+    const parsed = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  };
+  var minReviewsStoreKey = (sortStoreKey) => `${sortStoreKey}-min-reviews`;
+  var readMinReviews = (sortStoreKey) => parseMinReviews(readTextStore(minReviewsStoreKey(sortStoreKey), ""));
+  var writeMinReviews = (sortStoreKey, minReviews) => {
+    writeTextStore(minReviewsStoreKey(sortStoreKey), minReviews > 0 ? String(minReviews) : "");
+  };
+  var passesMinReviews = (reviewCount, minReviews) => minReviews <= 0 || reviewCount === null || reviewCount >= minReviews;
+  var ensureMinReviewsStyle = () => {
+    injectCSS(MIN_REVIEWS_STYLE_ID, `.${MIN_REVIEWS_HIDDEN_CLASS} { display: none !important; }`);
+  };
+  var setMinReviewsHidden = (el, hidden) => {
+    el.classList.toggle(MIN_REVIEWS_HIDDEN_CLASS, hidden);
+  };
+
   // src/lib/scoring.ts
   var clip = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   var boundedMeanLB = (mean, reviewCount, lo, hi, z = 1.645) => {
@@ -303,56 +373,6 @@
     return Math.round(parseFloat(trimmed.replace(/[,kKmM]/g, "")) * multiplier);
   };
 
-  // src/lib/store.ts
-  var LOCAL_STORAGE_ADAPTER = {
-    name: "localStorage",
-    readText: (key) => {
-      return localStorage.getItem(key);
-    },
-    writeText: (key, value) => {
-      localStorage.setItem(key, value);
-    }
-  };
-  var getAdapters = (adapters) => {
-    return adapters?.length ? adapters : [LOCAL_STORAGE_ADAPTER];
-  };
-  var reportError = (opts, error, ctx) => {
-    opts?.onError?.(error, ctx);
-  };
-  var readRawStore = (key, opts) => {
-    for (const adapter of getAdapters(opts?.adapters)) {
-      try {
-        return adapter.readText(key);
-      } catch (error) {
-        reportError(opts, error, {
-          action: "read",
-          adapterName: adapter.name,
-          key
-        });
-      }
-    }
-    return null;
-  };
-  var readTextStore = (key, fallback, opts) => {
-    const value = readRawStore(key, opts);
-    return value === null ? fallback : value;
-  };
-  var writeTextStore = (key, value, opts) => {
-    for (const adapter of getAdapters(opts?.adapters)) {
-      try {
-        adapter.writeText(key, value);
-        return true;
-      } catch (error) {
-        reportError(opts, error, {
-          action: "write",
-          adapterName: adapter.name,
-          key
-        });
-      }
-    }
-    return false;
-  };
-
   // src/lib/listing-sort.ts
   var LISTING_SORT_MODES = [
     { id: "site", label: "Site order" },
@@ -410,6 +430,22 @@
     color: inherit;
     font: inherit;
     cursor: pointer;
+  }
+
+  .lb-listing-sort input[type='number'] {
+    width: 64px;
+    padding: 2px 4px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+
+  .lb-listing-sort .lb-listing-hidden {
+    color: #666;
+    font-weight: 600;
+    white-space: nowrap;
   }
 `;
   var containsCard = (el, cardSel) => el.matches(cardSel) || el.querySelector(cardSel) !== null;
@@ -481,6 +517,29 @@
       children.forEach((child, i) => setOrder(child, String(orders[i])));
     });
   };
+  var applyListingCardVisibility = (cards, cardSel) => {
+    document.querySelectorAll(`.${MIN_REVIEWS_HIDDEN_CLASS}`).forEach((el) => el.classList.remove(MIN_REVIEWS_HIDDEN_CLASS));
+    const hiddenCards = new Set(cards.filter((entry) => entry.hidden).map((entry) => entry.card));
+    const rowsToHide = new Set;
+    cards.forEach(({ card, hidden }) => {
+      if (!hidden)
+        return;
+      const row = findRow(card, cardSel);
+      if (row) {
+        const rowCards = [
+          ...row.matches(cardSel) ? [row] : [],
+          ...Array.from(row.querySelectorAll(cardSel))
+        ];
+        const onlyHiddenCards = rowCards.length > 0 && rowCards.every((rowCard) => hiddenCards.has(rowCard)) && Array.from(row.children).every((child) => rowCards.some((rowCard) => child === rowCard || child.contains(rowCard)));
+        if (onlyHiddenCards) {
+          rowsToHide.add(row);
+          return;
+        }
+      }
+      setMinReviewsHidden(card, true);
+    });
+    rowsToHide.forEach((row) => setMinReviewsHidden(row, true));
+  };
   var ensureListingSortControl = (storeKey, onChange) => {
     const id = `${storeKey}-control`;
     if (document.getElementById(id))
@@ -503,7 +562,34 @@
       onChange();
     });
     label.appendChild(select);
+    const minInput = document.createElement("input");
+    minInput.type = "number";
+    minInput.id = `${id}-min-reviews`;
+    minInput.min = "0";
+    minInput.step = "10";
+    minInput.placeholder = "Any";
+    minInput.setAttribute("aria-label", "Minimum reviews");
+    const savedMin = readMinReviews(storeKey);
+    minInput.value = savedMin > 0 ? String(savedMin) : "";
+    minInput.addEventListener("change", () => {
+      const minReviews = parseMinReviews(minInput.value);
+      minInput.value = minReviews > 0 ? String(minReviews) : "";
+      writeMinReviews(storeKey, minReviews);
+      onChange();
+    });
+    const hiddenCount = document.createElement("span");
+    hiddenCount.id = `${id}-min-reviews-hidden`;
+    hiddenCount.className = "lb-listing-hidden";
+    label.append("Min reviews", minInput, hiddenCount);
     document.body.appendChild(label);
+  };
+  var setListingHiddenCount = (storeKey, count) => {
+    const el = document.getElementById(`${storeKey}-control-min-reviews-hidden`);
+    if (!el)
+      return;
+    const text = count > 0 ? `(${count} hidden)` : "";
+    if (el.textContent !== text)
+      el.textContent = text;
   };
 
   // src/lib/score-pill.ts
@@ -737,28 +823,52 @@
   };
   var processCards = () => {
     injectCSS(STYLE_ID, CSS);
+    ensureMinReviewsStyle();
     const cards = Array.from(document.querySelectorAll(CARD_SELECTOR));
     const parsedCards = cards.map(parseCard).filter((entry) => entry !== null);
     const markers = parseMarkers();
+    const minReviews = readMinReviews(SORT_STORE_KEY);
+    const hiddenKeys = new Set;
+    const isVisible = (entry) => {
+      const pass = passesMinReviews(entry.reviewCount, minReviews);
+      if (!pass)
+        hiddenKeys.add(entry.key);
+      return pass;
+    };
+    const visibleCards = parsedCards.filter(isVisible);
+    const visibleCardEls = new Set(visibleCards.map((entry) => entry.card));
+    const parsedCardEls = new Set(parsedCards.map((entry) => entry.card));
+    const isHiddenCard = (card) => parsedCardEls.has(card) && !visibleCardEls.has(card);
+    applyListingCardVisibility(cards.filter((card) => card.matches(LIST_CARD_SELECTOR)).map((card) => ({ card, hidden: isHiddenCard(card) })), LIST_CARD_SELECTOR);
+    cards.filter((card) => card.matches(MAP_CARD_SELECTOR)).forEach((card) => setMinReviewsHidden(card, isHiddenCard(card)));
+    const visibleMarkers = markers.filter(isVisible);
+    const visibleMarkerEls = new Set(visibleMarkers.map((entry) => entry.marker));
+    const parsedMarkerEls = new Set(markers.map((entry) => entry.marker));
+    document.querySelectorAll(MARKER_SELECTOR).forEach((marker) => {
+      setMinReviewsHidden(marker, parsedMarkerEls.has(marker) && !visibleMarkerEls.has(marker));
+    });
     const scores = scoreEntries([
-      ...parsedCards,
-      ...markers.map((entry) => ({ ...entry, priceTotal: null }))
+      ...visibleCards,
+      ...visibleMarkers.map((entry) => ({ ...entry, priceTotal: null }))
     ]);
     const scoresByKey = new Map(scores.map((score) => [score.key, score]));
     const ratios = medianPriceRatios(scores.map((score) => score.priceTotal));
     const ratioByKey = new Map(scores.map((score, i) => [score.key, ratios[i]]));
-    parsedCards.forEach((entry) => {
+    visibleCards.forEach((entry) => {
       const score = scoresByKey.get(entry.key);
       if (score)
         upsertCardScore(entry.card, score, ratioByKey.get(entry.key) ?? null);
     });
-    markers.forEach((entry) => upsertPinScore(entry.marker, scoresByKey.get(entry.key)));
-    sortListCards(parsedCards, scoresByKey, ratioByKey);
+    markers.forEach((entry) => upsertPinScore(entry.marker, visibleMarkerEls.has(entry.marker) ? scoresByKey.get(entry.key) : undefined));
+    if (parsedCards.length + markers.length >= 1) {
+      ensureListingSortControl(SORT_STORE_KEY, () => processCards());
+      setListingHiddenCount(SORT_STORE_KEY, hiddenKeys.size);
+    }
+    sortListCards(visibleCards, scoresByKey, ratioByKey);
   };
   var sortListCards = (parsedCards, scoresByKey, ratioByKey) => {
     if (scoresByKey.size < 2)
       return;
-    ensureListingSortControl(SORT_STORE_KEY, () => processCards());
     const mode = readListingSortMode(SORT_STORE_KEY);
     const keyByCard = new Map(parsedCards.map((entry) => [entry.card, entry.key]));
     const cards = Array.from(document.querySelectorAll(LIST_CARD_SELECTOR));

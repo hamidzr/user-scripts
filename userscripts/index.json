@@ -10,7 +10,7 @@
         {
           "name": "Airbnb Property Plus",
           "description": "Adds quick actions, message templates, and pricing helpers on Airbnb listing pages",
-          "version": "0.5.6",
+          "version": "0.5.9",
           "matches": [
             "https://www.airbnb.com/*"
           ],
@@ -19,7 +19,7 @@
         {
           "name": "Airbnb Listing Score",
           "description": "Wilson lower-bound + page-relative scoring with color-coded score pills, text dimming, sort controls, and all-pages loading",
-          "version": "1.13.2",
+          "version": "1.13.3",
           "matches": [
             "https://www.airbnb.com/*"
           ],
@@ -36,7 +36,7 @@
         {
           "name": "AliExpress Review Score Color Borders",
           "description": "Score, filter, and highlight AliExpress search results",
-          "version": "1.3.1",
+          "version": "1.3.2",
           "matches": [
             "https://www.aliexpress.com/w/*",
             "https://www.aliexpress.us/w/*",
@@ -91,7 +91,7 @@
         {
           "name": "Monarch Bulk Select",
           "description": "Shift-click transaction checkboxes in Monarch and export selected transactions",
-          "version": "1.1.2",
+          "version": "1.1.3",
           "matches": [
             "https://app.monarch.com/*",
             "https://app.monarchmoney.com/*"
@@ -101,7 +101,7 @@
         {
           "name": "Monarch Holdings Export",
           "description": "Add an Export CSV button to the Monarch investment holdings page",
-          "version": "1.1.1",
+          "version": "1.1.2",
           "matches": [
             "https://app.monarch.com/*",
             "https://app.monarchmoney.com/*"
@@ -179,17 +179,19 @@
       "scripts": [
         {
           "name": "Booking Hotel Links",
-          "description": "Adds external hotel search links on Booking.com property pages",
-          "version": "0.1.5",
+          "description": "Adds external hotel search links on Booking.com property and checkout pages",
+          "version": "0.1.9",
           "matches": [
-            "https://www.booking.com/hotel/*"
+            "https://www.booking.com/hotel/*",
+            "https://www.booking.com/book.html*",
+            "https://secure.booking.com/book.html*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-hotel-links.user.js"
         },
         {
           "name": "Booking Listing Score",
-          "description": "Conservative review-count-aware scores for Booking.com list cards and map pins, with score and value sorting",
-          "version": "0.3.3",
+          "description": "Conservative review-count-aware scores for Booking.com list cards and map pins, with score/value sorting and a min-reviews filter",
+          "version": "0.4.1",
           "matches": [
             "https://www.booking.com/searchresults*"
           ],
@@ -241,7 +243,7 @@
         {
           "name": "Datadog Log Title",
           "description": "Extend Datadog Log Explorer tab titles with key query facets so many open tabs stay distinguishable",
-          "version": "0.2.1",
+          "version": "0.2.2",
           "matches": [
             "https://app.datadoghq.com/logs*",
             "https://app.datadoghq.eu/logs*",
@@ -280,7 +282,7 @@
         {
           "name": "eBay Search Enhancer",
           "description": "Preserve filters on search, add reset button, highlight keywords including negative keywords in red",
-          "version": "1.3.3",
+          "version": "1.3.4",
           "matches": [
             "https://www.ebay.com/*",
             "https://www.ebay.com.au/*",
@@ -362,7 +364,7 @@
         {
           "name": "Add to Roamline",
           "description": "Send a place open in Google Maps to a Roamline trip or route.",
-          "version": "1.0.1796622939",
+          "version": "1.0.1797075749",
           "matches": [
             "https://www.google.com/maps/*",
             "https://google.com/maps/*"
@@ -372,17 +374,17 @@
         {
           "name": "Google Feeling Lucky Redirect",
           "description": "Automatically redirects to the first result when a \"Feeling Lucky\" search link is opened",
-          "version": "0.1.1",
+          "version": "0.1.2",
           "matches": [
-            "https://*.google.com/search?q=*",
-            "https://*.google.com/url?q=*"
+            "https://www.google.com/search?q=*",
+            "https://www.google.com/url?q=*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-feeling-lucky.user.js"
         },
         {
           "name": "Google Flights Roamline Climate",
           "description": "Shows Roamline's usual weather for the travel month on Google Flights Explore destinations",
-          "version": "0.3.0",
+          "version": "0.4.0",
           "matches": [
             "https://www.google.com/travel/*"
           ],
@@ -391,7 +393,7 @@
         {
           "name": "Google Travel Links",
           "description": "Adds Booking, Expedia, and Super shortcuts to Google Travel hotel pages",
-          "version": "0.1.3",
+          "version": "0.1.5",
           "matches": [
             "https://www.google.com/travel/*"
           ],
@@ -407,8 +409,8 @@
       "scripts": [
         {
           "name": "Hostelworld Enhancer",
-          "description": "Review-aware listing scores with score/value sorting, review search panel with live regex filter + quick search buttons",
-          "version": "2.2.0",
+          "description": "Review-aware listing scores with score/value sorting and a min-reviews filter, review search panel with live regex filter + quick search buttons",
+          "version": "2.3.2",
           "matches": [
             "https://www.hostelworld.com/*"
           ],
@@ -459,7 +461,7 @@
         {
           "name": "Google Meet - Auto Leave on Empty",
           "description": "Detects when participants drop and prompts to leave with a countdown",
-          "version": "1.1.1",
+          "version": "1.1.2",
           "matches": [
             "https://meet.google.com/*"
           ],
@@ -485,7 +487,7 @@
         {
           "name": "Google Messages Latest Login Code",
           "description": "Surface the most recent login / verification code from Google Messages for one-click copying",
-          "version": "1.3.2",
+          "version": "1.3.3",
           "matches": [
             "https://messages.google.com/web/*"
           ],
@@ -538,7 +540,7 @@
         {
           "name": "Super.com Enhancer",
           "description": "Map pins show total price, list cards bold total, hotel detail adds search buttons",
-          "version": "1.0.6",
+          "version": "1.0.8",
           "matches": [
             "https://www.super.com/home/travel*",
             "https://www.super.com/travel/*"
@@ -556,7 +558,7 @@
         {
           "name": "Google Voice Latest Login Code",
           "description": "Surface the most recent login / verification code from Google Voice texts for one-click copying",
-          "version": "1.3.2",
+          "version": "1.3.3",
           "matches": [
             "https://voice.google.com/*"
           ],

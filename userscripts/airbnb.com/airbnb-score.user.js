@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/airbnb.com/airbnb-score.user.js
-// @version              1.13.2
+// @version              1.13.3
 // ==/UserScript==
 
 'use strict';
@@ -1072,6 +1072,16 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
     return Math.round(parseFloat(trimmed.replace(/[,kKmM]/g, "")) * multiplier);
   };
 
+  // src/lib/score-pill.ts
+  var setTextIfChanged = (el, text) => {
+    if (el.textContent !== text)
+      el.textContent = text;
+  };
+  var setAttrIfChanged = (el, name, value) => {
+    if (el.getAttribute(name) !== value)
+      el.setAttribute(name, value);
+  };
+
   // src/lib/store.ts
   var LOCAL_STORAGE_ADAPTER = {
     name: "localStorage",
@@ -1625,15 +1635,30 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
         pillRow.appendChild(valuePill);
     }
     const model = getValueModelDef();
-    valuePill.style.background = getColorForScore(valueRel);
-    valuePill.textContent = `${(1 + 4 * valueScore).toFixed(1)}$`;
-    valuePill.title = `${model.label} value`;
+    const background = getColorForScore(valueRel);
+    if (valuePill.style.background !== background)
+      valuePill.style.background = background;
+    setTextIfChanged(valuePill, `${(1 + 4 * valueScore).toFixed(1)}$`);
+    setAttrIfChanged(valuePill, "title", `${model.label} value`);
+  }
+  var NIGHTLY_RATE_CLASS = "ab-nightly-rate";
+  function textWithoutRates(el, rateEls) {
+    let text = el.textContent ?? "";
+    for (const rateEl of rateEls) {
+      if (rateEl !== el && el.contains(rateEl))
+        text = text.replace(rateEl.textContent ?? "", "");
+    }
+    return text;
+  }
+  function clearNightlyRate(card, rateEls) {
+    if (card.dataset.abNightly !== undefined)
+      delete card.dataset.abNightly;
+    rateEls.forEach((el) => el.remove());
   }
   function upsertNightlyRate(card) {
-    delete card.dataset.abNightly;
-    const existing = card.querySelectorAll(".ab-nightly-rate");
-    existing.forEach((el) => el.remove());
-    const candidates = Array.from(card.querySelectorAll("span, div"));
+    const rateEls = Array.from(card.querySelectorAll(`.${NIGHTLY_RATE_CLASS}`));
+    const candidates = Array.from(card.querySelectorAll("span, div")).filter((el) => !el.closest(`.${NIGHTLY_RATE_CLASS}`));
+    const textOf = (el) => normalizeWhitespace(textWithoutRates(el, rateEls));
     const isVisible = (el) => {
       const cs = window.getComputedStyle(el);
       if (cs.display === "none" || cs.visibility === "hidden")
@@ -1646,17 +1671,15 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
     const nightOnlyEls = candidates.filter((el) => {
       if (!isVisible(el))
         return false;
-      const txt = normalizeWhitespace(el.textContent);
-      return /^for\s+(\d+)\s+nights?$/i.test(txt);
+      return /^for\s+(\d+)\s+nights?$/i.test(textOf(el));
     });
     const nightAnyEls = candidates.filter((el) => {
       if (!isVisible(el))
         return false;
-      const txt = normalizeWhitespace(el.textContent);
-      return /for\s+\d+\s+nights?/i.test(txt);
+      return /for\s+\d+\s+nights?/i.test(textOf(el));
     });
     for (const nightsEl of nightOnlyEls) {
-      const m = (nightsEl.textContent || "").replace(/\s+/g, " ").trim().match(/^for\s+(\d+)\s+nights?$/i);
+      const m = textOf(nightsEl).match(/^for\s+(\d+)\s+nights?$/i);
       if (!m)
         continue;
       const nights = parseInt(m[1], 10);
@@ -1664,7 +1687,7 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
         continue;
       let scan = nightsEl;
       while (scan && scan !== card) {
-        const found = parsePriceNights(scan.textContent ?? "");
+        const found = parsePriceNights(textOf(scan));
         if (found) {
           target = nightsEl;
           parsed = { total: found.total, nights };
@@ -1676,31 +1699,52 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
         break;
     }
     if (!target || !parsed) {
-      const fallback = parsePriceNights((card.textContent || "").replace(/\s+/g, " "));
-      if (!fallback)
+      const fallback = parsePriceNights(textOf(card));
+      if (!fallback) {
+        clearNightlyRate(card, rateEls);
         return;
-      target = nightOnlyEls[0] || nightAnyEls.slice().sort((a, b) => normalizeWhitespace(a.textContent).length - normalizeWhitespace(b.textContent).length)[0] || null;
+      }
+      target = nightOnlyEls[0] || nightAnyEls.slice().sort((a, b) => textOf(a).length - textOf(b).length)[0] || null;
       parsed = fallback;
     }
-    if (!target)
+    if (!target) {
+      clearNightlyRate(card, rateEls);
       return;
+    }
     const priceContainer = target.parentElement;
     if (priceContainer) {
       Array.from(priceContainer.querySelectorAll("span, div")).forEach((el) => {
-        if (el.classList?.contains("ab-nightly-rate"))
+        if (el.closest(`.${NIGHTLY_RATE_CLASS}`))
           return;
         const txt = normalizeWhitespace(el.textContent);
         if (!/\$\s*\d/.test(txt))
           return;
-        el.style.fontWeight = "400";
+        if (el.style.fontWeight !== "400")
+          el.style.fontWeight = "400";
       });
     }
     const nightly = parsed.total / parsed.nights;
-    card.dataset.abNightly = nightly.toFixed(6);
-    const rateEl = document.createElement("span");
-    rateEl.className = "ab-nightly-rate";
-    rateEl.innerHTML = ` (<span class="ab-nightly-rate-value">$${formatUsd(nightly)}</span>/n)`;
-    target.insertAdjacentElement("afterend", rateEl);
+    const nightlyAttr = nightly.toFixed(6);
+    if (card.dataset.abNightly !== nightlyAttr)
+      card.dataset.abNightly = nightlyAttr;
+    const nextEl = target.nextElementSibling;
+    let rateEl = nextEl?.classList.contains(NIGHTLY_RATE_CLASS) ? nextEl : null;
+    let valueEl = rateEl?.querySelector(".ab-nightly-rate-value") ?? null;
+    if (!valueEl)
+      rateEl = null;
+    rateEls.forEach((el) => {
+      if (el !== rateEl)
+        el.remove();
+    });
+    if (!rateEl || !valueEl) {
+      rateEl = document.createElement("span");
+      rateEl.className = NIGHTLY_RATE_CLASS;
+      valueEl = document.createElement("span");
+      valueEl.className = "ab-nightly-rate-value";
+      rateEl.append(" (", valueEl, "/n)");
+      target.insertAdjacentElement("afterend", rateEl);
+    }
+    setTextIfChanged(valueEl, `$${formatUsd(nightly)}`);
   }
 
   // src/airbnb.com/airbnb-score-fetch.ts

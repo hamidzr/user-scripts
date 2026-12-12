@@ -18,6 +18,7 @@ Adds faster controls and better context on property pages.
 - draggable map panel with:
   - Google Maps handoff
   - embedded map preview
+  - cross-platform search links (Hotel Launcher, Google, Travel, Booking, Expedia, TripAdvisor, Super) built from the listing title, area, dates, and guests
   - coordinate copy
   - approximate vs exact pin labeling when Airbnb only exposes area-level data
 - message template bar in the host contact flow:

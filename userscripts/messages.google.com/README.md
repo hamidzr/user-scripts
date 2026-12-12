@@ -5,6 +5,7 @@ Shows the newest login or verification code from Google Messages for web in a sm
 ## What it does
 
 - shows the newest verification or login code in a card at the bottom left of the page
+- ignores phone numbers, years, and card or account endings that sit next to words like "sign-in" or "security"
 - shows the sender and send time under the code
 - click the card, or focus it and press Enter or Space, to copy the code
 - hides codes older than an hour

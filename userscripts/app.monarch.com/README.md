@@ -12,6 +12,8 @@ Adds shift-click range selection and CSV export to the transactions list.
 - The export scrolls the virtualized list to collect every selected row, then restores your scroll position.
 - CSV columns: date, merchant, category, account, amount, and list_index (the row position in the list).
 - File name: `monarch-selected-transactions-YYYY-MM-DD.csv`.
+- A row read before its date header scrolled into view takes the date of the nearest header above it.
+- Text that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return gets a leading `'` so spreadsheets show it instead of running it as a formula. Plain numbers such as `-12.34` are left as numbers.
 - If fewer rows are found than the selected count, an alert reports how many were exported.
 
 ![Multiselect Demo](./demo/multi-select.gif)
@@ -27,6 +29,7 @@ Adds an **Export CSV** button next to Accounts on the investment holdings page (
 - Currency amounts are written as plain numbers (no `$` or thousands separators). Other text is kept as shown.
 - Holdings without a ticker put the name in Name and leave Symbol blank.
 - File name: `monarch-holdings-YYYY-MM-DD.csv`, UTF-8 with a BOM so Excel opens it cleanly.
+- Text that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return gets a leading `'` so spreadsheets do not run it as a formula.
 - If the table has no rows yet, an alert asks you to wait for it to load.
 
 ## Investments: Monarch holdings

@@ -16,7 +16,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/aliexpress.com/aliexpress-score.user.js
-// @version              1.3.1
+// @version              1.3.2
 // ==/UserScript==
 
 'use strict';
@@ -479,7 +479,6 @@
   };
   var nextOrigIndex = 0;
   var observedRoot = null;
-  var settings = loadSettings();
   var isSearchRoute = () => {
     const path = window.location.pathname;
     return path.includes("/w/") || path.includes("/af/") || path.startsWith("/wholesale") || /SearchText=/i.test(window.location.search);
@@ -557,6 +556,7 @@
       }
     });
   }
+  var settings = loadSettings();
   var saveSettings = () => {
     writeJsonStore(SETTINGS_KEY, settings);
   };
@@ -567,10 +567,15 @@
     const titlePatternInput = menu.querySelector("#ae-title-pattern");
     if (!sortToggle || !minStarsInput || !minSoldInput || !titlePatternInput)
       return;
-    sortToggle.checked = settings.sortByScore;
-    minStarsInput.value = String(settings.minStars || "");
-    minSoldInput.value = String(settings.minSold || "");
-    titlePatternInput.value = settings.titlePattern;
+    const syncValue = (input, value) => {
+      if (document.activeElement !== input && input.value !== value)
+        input.value = value;
+    };
+    if (document.activeElement !== sortToggle)
+      sortToggle.checked = settings.sortByScore;
+    syncValue(minStarsInput, String(settings.minStars || ""));
+    syncValue(minSoldInput, String(settings.minSold || ""));
+    syncValue(titlePatternInput, settings.titlePattern);
     if (menu.dataset.aeBound === "true")
       return;
     menu.dataset.aeBound = "true";
@@ -655,11 +660,19 @@
     item.querySelector(TITLE_SELECTOR)?.normalize();
   };
   var highlightTitleMatches = (item, regex) => {
-    clearTitleHighlights(item);
-    if (!regex)
-      return;
     const title = item.querySelector(TITLE_SELECTOR);
-    if (!title)
+    const key = regex && title ? `${regex.source}\x00${title.textContent ?? ""}` : "";
+    const markCount = item.querySelectorAll(`.${MATCH_CLASS}`).length;
+    if ((item.dataset.aeHighlightKey ?? "") === key && String(markCount) === (item.dataset.aeHighlightCount ?? "0")) {
+      return;
+    }
+    clearTitleHighlights(item);
+    if (key)
+      item.dataset.aeHighlightKey = key;
+    else
+      delete item.dataset.aeHighlightKey;
+    item.dataset.aeHighlightCount = "0";
+    if (!regex || !title)
       return;
     const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
     const textNodes = [];
@@ -686,6 +699,7 @@
         fragment.append(text.slice(offset));
       node.replaceWith(fragment);
     });
+    item.dataset.aeHighlightCount = String(item.querySelectorAll(`.${MATCH_CLASS}`).length);
   };
   var passesFilters = (datum, titleRegex) => {
     if (settings.minStars > 0 && datum.stars < settings.minStars)

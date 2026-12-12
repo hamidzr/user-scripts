@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name                 Hostelworld Enhancer
 // @author               AZ
-// @description          review-aware listing scores with score/value sorting, review search panel with live regex filter + quick search buttons
+// @description          review-aware listing scores with score/value sorting and a min-reviews filter, review search panel with live regex filter + quick search buttons
 // @downloadURL          https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld.user.js
 // @grant                none
 // @license              MIT
@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld.user.js
-// @version              2.2.0
+// @version              2.3.2
 // ==/UserScript==
 
 'use strict';
@@ -261,16 +261,62 @@
     params.set("adults", String(getPositiveGuestCount(ctx.guests)));
     return `https://www.expedia.com/Hotel-Search?${params.toString()}`;
   };
+  var HOTEL_LAUNCHER_BASE = "https://utils.lbyte.app/hotel-launcher/";
+  var buildHotelLauncherUrl = (ctx) => {
+    const params = new URLSearchParams;
+    const propertyName = ctx.source === "airbnb" ? "" : cleanPart(ctx.propertyName);
+    if (propertyName) {
+      params.set("tab", "property");
+      params.set("property", propertyName);
+    }
+    const destination = getPreferredSearchLocationText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
+    if (destination)
+      params.set("destination", destination);
+    const range = getStayDateRange(ctx);
+    if (range) {
+      params.set("checkin", ctx.checkin);
+      params.set("checkout", ctx.checkout);
+    } else if (ctx.checkin) {
+      params.set("checkin", ctx.checkin);
+    }
+    if (Number.isFinite(ctx.guests) && (ctx.guests ?? 0) > 0) {
+      params.set("guests", String(getPositiveGuestCount(ctx.guests)));
+    }
+    const query = params.toString();
+    return query ? `${HOTEL_LAUNCHER_BASE}?${query}` : HOTEL_LAUNCHER_BASE;
+  };
+  var buildBookingSearchUrl = (ctx) => {
+    const text = getPrimarySearchText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
+    const params = new URLSearchParams({ ss: text });
+    if (getStayDateRange(ctx)) {
+      params.set("checkin", ctx.checkin);
+      params.set("checkout", ctx.checkout);
+    }
+    params.set("group_adults", String(getPositiveGuestCount(ctx.guests)));
+    params.set("no_rooms", "1");
+    params.set("group_children", "0");
+    return `https://www.booking.com/searchresults.html?${params.toString()}`;
+  };
+  var buildTripAdvisorLuckyUrl = (text) => {
+    const params = new URLSearchParams({ q: `site:tripadvisor.com ${text}`, btnI: "1" });
+    return `https://www.google.com/search?${params.toString()}`;
+  };
   var buildHotelSearchLinks = (ctx) => {
     const primary = getPrimarySearchText(ctx) || getDestinationSearchText(ctx);
     const maps = getGoogleMapsText(ctx);
     const tripAdvisor = getTripAdvisorText(ctx) || primary;
     const googleTravel = buildGoogleTravelUrl(ctx);
+    const booking = buildBookingSearchUrl(ctx);
     const encodedPrimary = encodeURIComponent(primary);
     const encodedMaps = encodeURIComponent(maps);
-    const encodedTripAdvisor = encodeURIComponent(tripAdvisor);
     const propertyLabel = cleanPart(ctx.propertyName) || cleanPart(ctx.city) || "property";
     return [
+      {
+        service: "hotel-launcher",
+        label: "Launcher",
+        href: buildHotelLauncherUrl(ctx),
+        title: `Search everywhere with Hotel Launcher: ${propertyLabel}`
+      },
       {
         service: "google",
         label: "Google",
@@ -292,7 +338,7 @@
       {
         service: "booking",
         label: "Booking",
-        href: `https://www.booking.com/searchresults.html?ss=${encodedPrimary}`,
+        href: booking,
         title: `Search Booking.com: ${propertyLabel}`
       },
       {
@@ -304,7 +350,7 @@
       {
         service: "tripadvisor",
         label: "TripAdvisor",
-        href: `https://www.tripadvisor.com/Search?q=${encodedTripAdvisor}`,
+        href: buildTripAdvisorLuckyUrl(tripAdvisor),
         title: `Search TripAdvisor: ${propertyLabel}`
       },
       {
@@ -739,6 +785,9 @@
   opacity: 0.85;
   transform: translateX(-2px);
 }
+.hw-sb-btn-launcher {
+  background: #c46a2f;
+}
 .hw-sb-btn-google {
   background: #4285f4;
 }
@@ -849,6 +898,76 @@
     };
   };
 
+  // src/lib/store.ts
+  var LOCAL_STORAGE_ADAPTER = {
+    name: "localStorage",
+    readText: (key) => {
+      return localStorage.getItem(key);
+    },
+    writeText: (key, value) => {
+      localStorage.setItem(key, value);
+    }
+  };
+  var getAdapters = (adapters) => {
+    return adapters?.length ? adapters : [LOCAL_STORAGE_ADAPTER];
+  };
+  var reportError = (opts, error, ctx) => {
+    opts?.onError?.(error, ctx);
+  };
+  var readRawStore = (key, opts) => {
+    for (const adapter of getAdapters(opts?.adapters)) {
+      try {
+        return adapter.readText(key);
+      } catch (error) {
+        reportError(opts, error, {
+          action: "read",
+          adapterName: adapter.name,
+          key
+        });
+      }
+    }
+    return null;
+  };
+  var readTextStore = (key, fallback, opts) => {
+    const value = readRawStore(key, opts);
+    return value === null ? fallback : value;
+  };
+  var writeTextStore = (key, value, opts) => {
+    for (const adapter of getAdapters(opts?.adapters)) {
+      try {
+        adapter.writeText(key, value);
+        return true;
+      } catch (error) {
+        reportError(opts, error, {
+          action: "write",
+          adapterName: adapter.name,
+          key
+        });
+      }
+    }
+    return false;
+  };
+
+  // src/lib/min-reviews.ts
+  var MIN_REVIEWS_HIDDEN_CLASS = "lb-min-reviews-hidden";
+  var MIN_REVIEWS_STYLE_ID = "lb-min-reviews-style";
+  var parseMinReviews = (value) => {
+    const parsed = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  };
+  var minReviewsStoreKey = (sortStoreKey) => `${sortStoreKey}-min-reviews`;
+  var readMinReviews = (sortStoreKey) => parseMinReviews(readTextStore(minReviewsStoreKey(sortStoreKey), ""));
+  var writeMinReviews = (sortStoreKey, minReviews) => {
+    writeTextStore(minReviewsStoreKey(sortStoreKey), minReviews > 0 ? String(minReviews) : "");
+  };
+  var passesMinReviews = (reviewCount, minReviews) => minReviews <= 0 || reviewCount === null || reviewCount >= minReviews;
+  var ensureMinReviewsStyle = () => {
+    injectCSS(MIN_REVIEWS_STYLE_ID, `.${MIN_REVIEWS_HIDDEN_CLASS} { display: none !important; }`);
+  };
+  var setMinReviewsHidden = (el, hidden) => {
+    el.classList.toggle(MIN_REVIEWS_HIDDEN_CLASS, hidden);
+  };
+
   // src/lib/scoring.ts
   var clip = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   var boundedMeanLB = (mean, reviewCount, lo, hi, z = 1.645) => {
@@ -942,56 +1061,6 @@
     return Math.round(parseFloat(trimmed.replace(/[,kKmM]/g, "")) * multiplier);
   };
 
-  // src/lib/store.ts
-  var LOCAL_STORAGE_ADAPTER = {
-    name: "localStorage",
-    readText: (key) => {
-      return localStorage.getItem(key);
-    },
-    writeText: (key, value) => {
-      localStorage.setItem(key, value);
-    }
-  };
-  var getAdapters = (adapters) => {
-    return adapters?.length ? adapters : [LOCAL_STORAGE_ADAPTER];
-  };
-  var reportError = (opts, error, ctx) => {
-    opts?.onError?.(error, ctx);
-  };
-  var readRawStore = (key, opts) => {
-    for (const adapter of getAdapters(opts?.adapters)) {
-      try {
-        return adapter.readText(key);
-      } catch (error) {
-        reportError(opts, error, {
-          action: "read",
-          adapterName: adapter.name,
-          key
-        });
-      }
-    }
-    return null;
-  };
-  var readTextStore = (key, fallback, opts) => {
-    const value = readRawStore(key, opts);
-    return value === null ? fallback : value;
-  };
-  var writeTextStore = (key, value, opts) => {
-    for (const adapter of getAdapters(opts?.adapters)) {
-      try {
-        adapter.writeText(key, value);
-        return true;
-      } catch (error) {
-        reportError(opts, error, {
-          action: "write",
-          adapterName: adapter.name,
-          key
-        });
-      }
-    }
-    return false;
-  };
-
   // src/lib/listing-sort.ts
   var LISTING_SORT_MODES = [
     { id: "site", label: "Site order" },
@@ -1049,6 +1118,22 @@
     color: inherit;
     font: inherit;
     cursor: pointer;
+  }
+
+  .lb-listing-sort input[type='number'] {
+    width: 64px;
+    padding: 2px 4px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+
+  .lb-listing-sort .lb-listing-hidden {
+    color: #666;
+    font-weight: 600;
+    white-space: nowrap;
   }
 `;
   var containsCard = (el, cardSel) => el.matches(cardSel) || el.querySelector(cardSel) !== null;
@@ -1120,6 +1205,29 @@
       children.forEach((child, i) => setOrder(child, String(orders[i])));
     });
   };
+  var applyListingCardVisibility = (cards, cardSel) => {
+    document.querySelectorAll(`.${MIN_REVIEWS_HIDDEN_CLASS}`).forEach((el) => el.classList.remove(MIN_REVIEWS_HIDDEN_CLASS));
+    const hiddenCards = new Set(cards.filter((entry) => entry.hidden).map((entry) => entry.card));
+    const rowsToHide = new Set;
+    cards.forEach(({ card, hidden }) => {
+      if (!hidden)
+        return;
+      const row = findRow(card, cardSel);
+      if (row) {
+        const rowCards = [
+          ...row.matches(cardSel) ? [row] : [],
+          ...Array.from(row.querySelectorAll(cardSel))
+        ];
+        const onlyHiddenCards = rowCards.length > 0 && rowCards.every((rowCard) => hiddenCards.has(rowCard)) && Array.from(row.children).every((child) => rowCards.some((rowCard) => child === rowCard || child.contains(rowCard)));
+        if (onlyHiddenCards) {
+          rowsToHide.add(row);
+          return;
+        }
+      }
+      setMinReviewsHidden(card, true);
+    });
+    rowsToHide.forEach((row) => setMinReviewsHidden(row, true));
+  };
   var ensureListingSortControl = (storeKey, onChange) => {
     const id = `${storeKey}-control`;
     if (document.getElementById(id))
@@ -1142,7 +1250,34 @@
       onChange();
     });
     label.appendChild(select);
+    const minInput = document.createElement("input");
+    minInput.type = "number";
+    minInput.id = `${id}-min-reviews`;
+    minInput.min = "0";
+    minInput.step = "10";
+    minInput.placeholder = "Any";
+    minInput.setAttribute("aria-label", "Minimum reviews");
+    const savedMin = readMinReviews(storeKey);
+    minInput.value = savedMin > 0 ? String(savedMin) : "";
+    minInput.addEventListener("change", () => {
+      const minReviews = parseMinReviews(minInput.value);
+      minInput.value = minReviews > 0 ? String(minReviews) : "";
+      writeMinReviews(storeKey, minReviews);
+      onChange();
+    });
+    const hiddenCount = document.createElement("span");
+    hiddenCount.id = `${id}-min-reviews-hidden`;
+    hiddenCount.className = "lb-listing-hidden";
+    label.append("Min reviews", minInput, hiddenCount);
     document.body.appendChild(label);
+  };
+  var setListingHiddenCount = (storeKey, count) => {
+    const el = document.getElementById(`${storeKey}-control-min-reviews-hidden`);
+    if (!el)
+      return;
+    const text = count > 0 ? `(${count} hidden)` : "";
+    if (el.textContent !== text)
+      el.textContent = text;
   };
 
   // src/lib/score-pill.ts
@@ -1207,6 +1342,7 @@
     return parsed ? { key, ...parsed, anchors: [anchor] } : null;
   };
   var scoreCards = () => {
+    ensureMinReviewsStyle();
     const cardsByKey = new Map;
     const byKey = new Map;
     document.querySelectorAll(sels.card).forEach((card) => {
@@ -1223,9 +1359,16 @@
         byKey.set(entry.key, entry);
     });
     const keys = Array.from(cardsByKey.keys());
-    const ratios = medianPriceRatios(keys.map((key) => readCardPrice((cardsByKey.get(key) ?? [])[0])));
-    const ratioByKey = new Map(keys.map((key, i) => [key, ratios[i]]));
-    const scores = scoreScaledRatingEntries(Array.from(byKey.values()), 1, 10);
+    const minReviews = readMinReviews(SORT_STORE_KEY);
+    const failingKeys = new Set(keys.filter((key) => {
+      const entry = byKey.get(key);
+      return entry !== undefined && !passesMinReviews(entry.reviewCount, minReviews);
+    }));
+    applyListingCardVisibility(Array.from(cardsByKey.entries()).flatMap(([key, keyCards]) => keyCards.map((card) => ({ card, hidden: failingKeys.has(key) }))), sels.card);
+    const consideredKeys = keys.filter((key) => !failingKeys.has(key));
+    const ratios = medianPriceRatios(consideredKeys.map((key) => readCardPrice((cardsByKey.get(key) ?? [])[0])));
+    const ratioByKey = new Map(consideredKeys.map((key, i) => [key, ratios[i]]));
+    const scores = scoreScaledRatingEntries(Array.from(byKey.values()).filter((entry) => !failingKeys.has(entry.key)), 1, 10);
     scores.forEach((score) => {
       const ratio = ratioByKey.get(score.key) ?? null;
       const title = `${score.rating.toFixed(1)} Hostelworld rating | ${score.reviewCount.toLocaleString()} reviews | ` + `95% lower bound: ${toRating(score.lb)} | page rank: ${score.rel.toFixed(3)}` + (ratio === null ? "" : ` | lowest price: ${ratio.toFixed(2)}x page median`);
@@ -1238,12 +1381,15 @@
         });
       });
     });
+    if (byKey.size >= 1) {
+      ensureListingSortControl(SORT_STORE_KEY, scoreCards);
+      setListingHiddenCount(SORT_STORE_KEY, failingKeys.size);
+    }
     if (scores.length < 2)
       return;
-    ensureListingSortControl(SORT_STORE_KEY, scoreCards);
     const mode = readListingSortMode(SORT_STORE_KEY);
     const lbByKey = new Map(scores.map((score) => [score.key, score.lb]));
-    const sortable = keys.flatMap((key) => {
+    const sortable = consideredKeys.flatMap((key) => {
       const value = listingSortValue(lbByKey.get(key) ?? null, ratioByKey.get(key) ?? null, mode);
       return (cardsByKey.get(key) ?? []).map((card) => ({ card, value }));
     });
@@ -1252,6 +1398,72 @@
   var startCardScores = () => {
     scoreCards();
     observeDomChanges(scoreCards, { root: document.body, debounceMs: 300 }).observe();
+  };
+
+  // src/hostelworld.com/hostelworld.helpers.ts
+  var isHostelworldPropertyPath = (pathname) => {
+    return /\/pwa\/hosteldetails\.php\//.test(pathname) || /\/hostels\/p\/\d+\//.test(pathname);
+  };
+  var highlightText = (text, regex) => {
+    if (!regex)
+      return escapeHtml(text);
+    const parts = [];
+    let last = 0;
+    let m;
+    regex.lastIndex = 0;
+    while ((m = regex.exec(text)) !== null) {
+      if (m[0].length === 0) {
+        if (!regex.global)
+          break;
+        regex.lastIndex += 1;
+        continue;
+      }
+      parts.push(escapeHtml(text.slice(last, m.index)));
+      parts.push(`<mark>${escapeHtml(m[0])}</mark>`);
+      last = m.index + m[0].length;
+      if (!regex.global)
+        break;
+    }
+    parts.push(escapeHtml(text.slice(last)));
+    return parts.join("");
+  };
+  var createGenerations = () => {
+    let current = 0;
+    return {
+      begin: () => {
+        current += 1;
+        const gen = current;
+        return () => gen === current;
+      },
+      invalidate: () => {
+        current += 1;
+      }
+    };
+  };
+  var BATCH = 4;
+  var loadReviewPages = async (fetchPage, state, isCurrent, onProgress) => {
+    const first = await fetchPage(1);
+    if (!isCurrent())
+      return false;
+    state.totalReviews = first.pagination?.totalNumberOfItems ?? first.totalReviews ?? first.count ?? 0;
+    state.totalPages = first.pagination?.numberOfPages ?? Math.ceil(state.totalReviews / ((first.reviews || []).length || 10));
+    state.reviews = first.reviews || [];
+    state.loadedPages = 1;
+    onProgress();
+    for (let p = 2;p <= state.totalPages; p += BATCH) {
+      const batch = [];
+      for (let i = 0;i < BATCH && p + i <= state.totalPages; i++)
+        batch.push(fetchPage(p + i));
+      const results = await Promise.all(batch);
+      if (!isCurrent())
+        return false;
+      for (const r of results) {
+        state.reviews.push(...r.reviews || []);
+        state.loadedPages++;
+      }
+      onProgress();
+    }
+    return true;
   };
 
   // src/hostelworld.com/hostelworld.user.ts
@@ -1290,6 +1502,7 @@
     const ogTitle = cleanPropertyName(document.querySelector('meta[property="og:title"]')?.content || "");
     const title = cleanPropertyName(document.title);
     const pageName = h1 || ogTitle || title || fromUrl.name;
+    let fallback = null;
     for (const script of Array.from(document.querySelectorAll('script[type="application/ld+json"]'))) {
       try {
         const parsed = JSON.parse(script.textContent || "");
@@ -1298,19 +1511,18 @@
           const details = parseJsonRecord(record);
           if (!details)
             continue;
-          return {
+          const merged = {
             name: pageName || details.name || fromUrl.name,
             city: details.city || fromUrl.city,
             country: details.country
           };
+          if (merged.city)
+            return merged;
+          fallback ??= merged;
         }
       } catch (_e) {}
     }
-    return {
-      name: pageName,
-      city: fromUrl.city,
-      country: ""
-    };
+    return fallback ?? { name: pageName, city: fromUrl.city, country: "" };
   };
   var getCountry = (city) => {
     if (!city)
@@ -1343,23 +1555,6 @@
       return "#7a4a1a";
     return "#7a1a1a";
   };
-  var highlightText = (text, regex) => {
-    if (!regex)
-      return escapeHtml(text);
-    const parts = [];
-    let last = 0;
-    let m;
-    regex.lastIndex = 0;
-    while ((m = regex.exec(text)) !== null) {
-      parts.push(escapeHtml(text.slice(last, m.index)));
-      parts.push(`<mark>${escapeHtml(m[0])}</mark>`);
-      last = m.index + m[0].length;
-      if (!regex.global)
-        break;
-    }
-    parts.push(escapeHtml(text.slice(last)));
-    return parts.join("");
-  };
   var renderCard = (rv, regex) => {
     const score = rv.rating?.overall ?? rv.rating?.value ?? 0;
     const color = scoreColor(score);
@@ -1380,7 +1575,7 @@
     </div>
   `;
   };
-  var hwState = {
+  var initialHwState = () => ({
     reviews: [],
     loading: false,
     loadedPages: 0,
@@ -1390,7 +1585,9 @@
     caseSensitive: false,
     allLanguages: false,
     sortBy: "date"
-  };
+  });
+  var hwState = initialHwState();
+  var loadGenerations = createGenerations();
   var listEl = null;
   var progressEl = null;
   var progressFillEl = null;
@@ -1455,44 +1652,32 @@
   var loadAllReviews = async (propId) => {
     if (hwState.loading)
       return;
+    const isCurrent = loadGenerations.begin();
     hwState.loading = true;
     if (loadBtnEl) {
       loadBtnEl.disabled = true;
       loadBtnEl.textContent = "Loading…";
     }
     try {
-      const first = await fetchPage(propId, 1, hwState.allLanguages);
-      hwState.totalReviews = first.pagination?.totalNumberOfItems ?? first.totalReviews ?? first.count ?? 0;
-      hwState.totalPages = first.pagination?.numberOfPages ?? Math.ceil(hwState.totalReviews / ((first.reviews || []).length || 10));
-      hwState.reviews = first.reviews || [];
-      hwState.loadedPages = 1;
-      updateProgress();
-      applyFilter();
-      const BATCH = 4;
-      for (let p = 2;p <= hwState.totalPages; p += BATCH) {
-        const batch = [];
-        for (let i = 0;i < BATCH && p + i <= hwState.totalPages; i++) {
-          batch.push(fetchPage(propId, p + i, hwState.allLanguages));
-        }
-        const results = await Promise.all(batch);
-        for (const r of results) {
-          hwState.reviews.push(...r.reviews || []);
-          hwState.loadedPages++;
-        }
+      const allLanguages = hwState.allLanguages;
+      const done = await loadReviewPages((page) => fetchPage(propId, page, allLanguages), hwState, isCurrent, () => {
         updateProgress();
         applyFilter();
-      }
+      });
+      if (!done)
+        return;
       if (loadBtnEl) {
         loadBtnEl.textContent = "Reload";
         loadBtnEl.disabled = false;
       }
     } catch (e) {
-      if (loadBtnEl) {
+      if (isCurrent() && loadBtnEl) {
         loadBtnEl.textContent = `Error: ${e.message} — Retry`;
         loadBtnEl.disabled = false;
       }
     } finally {
-      hwState.loading = false;
+      if (isCurrent())
+        hwState.loading = false;
     }
   };
   var buildPanel = (propId) => {
@@ -1593,6 +1778,7 @@
       });
     };
     const linkMeta = new Map([
+      ["Launcher", { cls: "hw-sb-btn-launcher", icon: "L" }],
       ["Google", { cls: "hw-sb-btn-google", icon: "G" }],
       ["Travel", { cls: "hw-sb-btn-travel", icon: "Tr" }],
       ["Maps", { cls: "hw-sb-btn-maps", icon: "M" }],
@@ -1602,6 +1788,7 @@
       ["TripAdvisor", { cls: "hw-sb-btn-tripadv", icon: "T" }]
     ]);
     const orderedLinks = [
+      "hotel-launcher",
       "google",
       "google-travel",
       "google-maps",
@@ -1642,12 +1829,14 @@
     superLink.addEventListener("focus", refreshHref);
     superLink.addEventListener("click", refreshHref);
   };
-  var isDetailPage = () => /\/pwa\/hosteldetails\.php\//.test(window.location.pathname);
+  var isDetailPage = () => isHostelworldPropertyPath(window.location.pathname);
   var hwInit = () => {
     if (!isDetailPage())
       return;
     if (document.getElementById(BTN_ID))
       return;
+    loadGenerations.invalidate();
+    Object.assign(hwState, initialHwState());
     const propId = getPropertyId();
     if (!propId)
       return;

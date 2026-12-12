@@ -1,15 +1,17 @@
 // ==UserScript==
 // @name                 Booking Hotel Links
 // @author               AZ
-// @description          adds external hotel search links on Booking.com property pages
+// @description          adds external hotel search links on Booking.com property and checkout pages
 // @downloadURL          https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-hotel-links.user.js
 // @grant                none
 // @license              MIT
 // @match                https://www.booking.com/hotel/*
+// @match                https://www.booking.com/book.html*
+// @match                https://secure.booking.com/book.html*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-hotel-links.user.js
-// @version              0.1.5
+// @version              0.1.9
 // ==/UserScript==
 
 'use strict';
@@ -327,16 +329,62 @@
     params.set("adults", String(getPositiveGuestCount(ctx.guests)));
     return `https://www.expedia.com/Hotel-Search?${params.toString()}`;
   };
+  var HOTEL_LAUNCHER_BASE = "https://utils.lbyte.app/hotel-launcher/";
+  var buildHotelLauncherUrl = (ctx) => {
+    const params = new URLSearchParams;
+    const propertyName = ctx.source === "airbnb" ? "" : cleanPart(ctx.propertyName);
+    if (propertyName) {
+      params.set("tab", "property");
+      params.set("property", propertyName);
+    }
+    const destination = getPreferredSearchLocationText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
+    if (destination)
+      params.set("destination", destination);
+    const range = getStayDateRange(ctx);
+    if (range) {
+      params.set("checkin", ctx.checkin);
+      params.set("checkout", ctx.checkout);
+    } else if (ctx.checkin) {
+      params.set("checkin", ctx.checkin);
+    }
+    if (Number.isFinite(ctx.guests) && (ctx.guests ?? 0) > 0) {
+      params.set("guests", String(getPositiveGuestCount(ctx.guests)));
+    }
+    const query = params.toString();
+    return query ? `${HOTEL_LAUNCHER_BASE}?${query}` : HOTEL_LAUNCHER_BASE;
+  };
+  var buildBookingSearchUrl = (ctx) => {
+    const text = getPrimarySearchText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
+    const params = new URLSearchParams({ ss: text });
+    if (getStayDateRange(ctx)) {
+      params.set("checkin", ctx.checkin);
+      params.set("checkout", ctx.checkout);
+    }
+    params.set("group_adults", String(getPositiveGuestCount(ctx.guests)));
+    params.set("no_rooms", "1");
+    params.set("group_children", "0");
+    return `https://www.booking.com/searchresults.html?${params.toString()}`;
+  };
+  var buildTripAdvisorLuckyUrl = (text) => {
+    const params = new URLSearchParams({ q: `site:tripadvisor.com ${text}`, btnI: "1" });
+    return `https://www.google.com/search?${params.toString()}`;
+  };
   var buildHotelSearchLinks = (ctx) => {
     const primary = getPrimarySearchText(ctx) || getDestinationSearchText(ctx);
     const maps = getGoogleMapsText(ctx);
     const tripAdvisor = getTripAdvisorText(ctx) || primary;
     const googleTravel = buildGoogleTravelUrl(ctx);
+    const booking = buildBookingSearchUrl(ctx);
     const encodedPrimary = encodeURIComponent(primary);
     const encodedMaps = encodeURIComponent(maps);
-    const encodedTripAdvisor = encodeURIComponent(tripAdvisor);
     const propertyLabel = cleanPart(ctx.propertyName) || cleanPart(ctx.city) || "property";
     return [
+      {
+        service: "hotel-launcher",
+        label: "Launcher",
+        href: buildHotelLauncherUrl(ctx),
+        title: `Search everywhere with Hotel Launcher: ${propertyLabel}`
+      },
       {
         service: "google",
         label: "Google",
@@ -358,7 +406,7 @@
       {
         service: "booking",
         label: "Booking",
-        href: `https://www.booking.com/searchresults.html?ss=${encodedPrimary}`,
+        href: booking,
         title: `Search Booking.com: ${propertyLabel}`
       },
       {
@@ -370,7 +418,7 @@
       {
         service: "tripadvisor",
         label: "TripAdvisor",
-        href: `https://www.tripadvisor.com/Search?q=${encodedTripAdvisor}`,
+        href: buildTripAdvisorLuckyUrl(tripAdvisor),
         title: `Search TripAdvisor: ${propertyLabel}`
       },
       {
@@ -530,6 +578,52 @@
   var cleanBookingAddress = (value) => {
     return normalizeWhitespace(value).replace(/(Excellent location|Real guests|show map).*$/i, "").replace(/After booking.*$/i, "").replace(/[–-]\s*$/u, "").trim();
   };
+  var cleanBookingBookAddress = (value, propertyName) => {
+    const text = normalizeWhitespace(value);
+    const name = normalizeWhitespace(propertyName);
+    const withoutName = name && text.startsWith(name) ? text.slice(name.length).trim() : text;
+    return cleanBookingAddress(withoutName.replace(/^[,\s]+/, ""));
+  };
+  var pickBookingBookAddressText = (buttonTexts, propertyName) => {
+    const texts = buttonTexts.map((text) => normalizeWhitespace(text)).filter(Boolean);
+    const name = normalizeWhitespace(propertyName);
+    const prefixed = name ? texts.find((text) => text.startsWith(name)) : undefined;
+    if (prefixed)
+      return cleanBookingBookAddress(prefixed, name);
+    const addressLike = texts.find((text) => text.includes(",") && /\d/.test(text));
+    return addressLike ? cleanBookingBookAddress(addressLike, name) : "";
+  };
+  var getBookingAddressLocation = (value) => {
+    const parts = normalizeWhitespace(value).split(",").map((part) => normalizeWhitespace(part)).filter(Boolean);
+    if (parts.length < 2)
+      return { city: "", country: "" };
+    const city = (parts[parts.length - 2] ?? "").replace(/^\d+[a-z]?\s+/i, "").replace(/\s+\d{3,}.*$/, "").trim();
+    return { city, country: parts[parts.length - 1] ?? "" };
+  };
+  var countBookingRoomAdults = (value) => {
+    return (value ?? "").split(",").filter((token) => token.trim().toUpperCase() === "A").length;
+  };
+  var getBookingStayParams = (href) => {
+    try {
+      const params = new URL(href, "https://www.booking.com").searchParams;
+      const guests = Number.parseInt(params.get("group_adults") ?? "", 10);
+      const roomAdults = countBookingRoomAdults(params.get("room1"));
+      const stay = {};
+      const checkin = params.get("checkin");
+      const checkout = params.get("checkout");
+      if (checkin)
+        stay.checkin = checkin;
+      if (checkout)
+        stay.checkout = checkout;
+      if (Number.isFinite(guests) && guests > 0)
+        stay.guests = guests;
+      else if (roomAdults > 0)
+        stay.guests = roomAdults;
+      return stay;
+    } catch (_err) {
+      return {};
+    }
+  };
   var hasHotelType = (value) => {
     if (Array.isArray(value)) {
       return value.some((entry) => String(entry).toLowerCase() === "hotel");
@@ -584,21 +678,46 @@
   var getAddressText = () => {
     return cleanBookingAddress(document.querySelector('[data-testid="PropertyHeaderAddressDesktop-wrapper"]')?.textContent ?? "");
   };
+  var getBookAddressText = (propertyName) => {
+    if (!propertyName)
+      return "";
+    const buttonTextsOf = (root) => Array.from(root.querySelectorAll("button")).map((el) => el.textContent ?? "");
+    let ancestor = document.querySelector("h1")?.parentElement ?? null;
+    for (let depth = 0;ancestor && depth < 5; depth += 1) {
+      const picked = pickBookingBookAddressText(buttonTextsOf(ancestor), propertyName);
+      if (picked)
+        return picked;
+      ancestor = ancestor.parentElement;
+    }
+    return pickBookingBookAddressText(buttonTextsOf(document), propertyName);
+  };
+  var getSelectionStayParams = () => {
+    const link = document.querySelector('a[href*="/hotel/"][href*="checkout="]');
+    return link ? getBookingStayParams(link.href) : {};
+  };
   var getHotelContext = () => {
     const jsonLd = getJsonLdContext();
     const h1 = cleanBookingHotelName(document.querySelector("h1")?.textContent ?? "");
-    const metaParts = getMetaTitleParts(jsonLd.propertyName || h1);
+    const knownName = jsonLd.propertyName || h1;
+    const metaParts = getMetaTitleParts(knownName);
+    const metaIsUsable = !knownName || metaParts.propertyName === knownName;
+    const propertyName = knownName || (metaIsUsable ? metaParts.propertyName : "");
+    const address = jsonLd.address || getAddressText() || getBookAddressText(propertyName);
+    const addressLocation = getBookingAddressLocation(address);
     const urlParams = new URLSearchParams(window.location.search);
-    const adults = Number.parseInt(urlParams.get("group_adults") ?? "1", 10);
+    const selection = getSelectionStayParams();
+    const adults = Number.parseInt(urlParams.get("group_adults") ?? "", 10);
+    const roomAdults = countBookingRoomAdults(urlParams.get("room1"));
+    const guests = Number.isFinite(adults) && adults > 0 ? adults : selection.guests ?? roomAdults;
     return {
       source: "booking",
-      propertyName: jsonLd.propertyName ?? h1 ?? metaParts.propertyName ?? "",
-      city: metaParts.city || jsonLd.city || "",
-      country: metaParts.country || jsonLd.country || undefined,
-      address: jsonLd.address ?? getAddressText(),
-      checkin: urlParams.get("checkin") ?? undefined,
-      checkout: urlParams.get("checkout") ?? undefined,
-      guests: Number.isFinite(adults) ? adults : 1
+      propertyName,
+      city: (metaIsUsable ? metaParts.city : "") || jsonLd.city || addressLocation.city || "",
+      country: (metaIsUsable ? metaParts.country : "") || jsonLd.country || addressLocation.country || undefined,
+      address,
+      checkin: urlParams.get("checkin") ?? selection.checkin ?? undefined,
+      checkout: urlParams.get("checkout") ?? selection.checkout ?? undefined,
+      guests: guests > 0 ? guests : 1
     };
   };
   var getHeaderAnchor = () => {

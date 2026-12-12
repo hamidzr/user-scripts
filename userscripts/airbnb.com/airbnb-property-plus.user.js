@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/airbnb.com/airbnb-property-plus.user.js
-// @version              0.5.6
+// @version              0.5.9
 // ==/UserScript==
 
 'use strict';
@@ -335,16 +335,62 @@
     params.set("adults", String(getPositiveGuestCount(ctx.guests)));
     return `https://www.expedia.com/Hotel-Search?${params.toString()}`;
   };
+  var HOTEL_LAUNCHER_BASE = "https://utils.lbyte.app/hotel-launcher/";
+  var buildHotelLauncherUrl = (ctx) => {
+    const params = new URLSearchParams;
+    const propertyName = ctx.source === "airbnb" ? "" : cleanPart(ctx.propertyName);
+    if (propertyName) {
+      params.set("tab", "property");
+      params.set("property", propertyName);
+    }
+    const destination = getPreferredSearchLocationText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
+    if (destination)
+      params.set("destination", destination);
+    const range = getStayDateRange(ctx);
+    if (range) {
+      params.set("checkin", ctx.checkin);
+      params.set("checkout", ctx.checkout);
+    } else if (ctx.checkin) {
+      params.set("checkin", ctx.checkin);
+    }
+    if (Number.isFinite(ctx.guests) && (ctx.guests ?? 0) > 0) {
+      params.set("guests", String(getPositiveGuestCount(ctx.guests)));
+    }
+    const query = params.toString();
+    return query ? `${HOTEL_LAUNCHER_BASE}?${query}` : HOTEL_LAUNCHER_BASE;
+  };
+  var buildBookingSearchUrl = (ctx) => {
+    const text = getPrimarySearchText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
+    const params = new URLSearchParams({ ss: text });
+    if (getStayDateRange(ctx)) {
+      params.set("checkin", ctx.checkin);
+      params.set("checkout", ctx.checkout);
+    }
+    params.set("group_adults", String(getPositiveGuestCount(ctx.guests)));
+    params.set("no_rooms", "1");
+    params.set("group_children", "0");
+    return `https://www.booking.com/searchresults.html?${params.toString()}`;
+  };
+  var buildTripAdvisorLuckyUrl = (text) => {
+    const params = new URLSearchParams({ q: `site:tripadvisor.com ${text}`, btnI: "1" });
+    return `https://www.google.com/search?${params.toString()}`;
+  };
   var buildHotelSearchLinks = (ctx) => {
     const primary = getPrimarySearchText(ctx) || getDestinationSearchText(ctx);
     const maps = getGoogleMapsText(ctx);
     const tripAdvisor = getTripAdvisorText(ctx) || primary;
     const googleTravel = buildGoogleTravelUrl(ctx);
+    const booking = buildBookingSearchUrl(ctx);
     const encodedPrimary = encodeURIComponent(primary);
     const encodedMaps = encodeURIComponent(maps);
-    const encodedTripAdvisor = encodeURIComponent(tripAdvisor);
     const propertyLabel = cleanPart(ctx.propertyName) || cleanPart(ctx.city) || "property";
     return [
+      {
+        service: "hotel-launcher",
+        label: "Launcher",
+        href: buildHotelLauncherUrl(ctx),
+        title: `Search everywhere with Hotel Launcher: ${propertyLabel}`
+      },
       {
         service: "google",
         label: "Google",
@@ -366,7 +412,7 @@
       {
         service: "booking",
         label: "Booking",
-        href: `https://www.booking.com/searchresults.html?ss=${encodedPrimary}`,
+        href: booking,
         title: `Search Booking.com: ${propertyLabel}`
       },
       {
@@ -378,7 +424,7 @@
       {
         service: "tripadvisor",
         label: "TripAdvisor",
-        href: `https://www.tripadvisor.com/Search?q=${encodedTripAdvisor}`,
+        href: buildTripAdvisorLuckyUrl(tripAdvisor),
         title: `Search TripAdvisor: ${propertyLabel}`
       },
       {
@@ -451,6 +497,12 @@
       opts.anchor.parentElement.insertBefore(bar, opts.anchor.nextSibling);
     }
     return bar;
+  };
+
+  // src/lib/score-pill.ts
+  var setTextIfChanged = (el, text) => {
+    if (el.textContent !== text)
+      el.textContent = text;
   };
 
   // src/lib/page-lifecycle.ts
@@ -1110,9 +1162,8 @@
     }
   };
   var stripHtml = (value) => {
-    const el = document.createElement("div");
-    el.innerHTML = value;
-    return qText(el);
+    const doc = new DOMParser().parseFromString(value, "text/html");
+    return qText(doc.body);
   };
   var normalizeMapLabel = (label, locality) => {
     const cleaned = label ? stripHtml(decodeJsonEscapes(label)).trim() : "";
@@ -1274,10 +1325,14 @@
       document.body.appendChild(bar);
     }
     const visible = loadUiVisible();
-    bar.innerHTML = `<button type="button" data-action="toggle-utils">${visible ? "Hide" : "Show"} utils</button>`;
-    const button = bar.querySelector('button[data-action="toggle-utils"]');
-    if (!button)
-      return;
+    let button = bar.querySelector('button[data-action="toggle-utils"]');
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.dataset.action = "toggle-utils";
+      bar.appendChild(button);
+    }
+    setTextIfChanged(button, `${visible ? "Hide" : "Show"} utils`);
     button.onclick = () => {
       saveUiVisible(!loadUiVisible());
       run();
@@ -1425,10 +1480,10 @@
       guests: searchData.guests
     }).filter((link) => link.service !== "google-maps") : [];
     if (kicker)
-      kicker.textContent = approxLabel;
+      setTextIfChanged(kicker, approxLabel);
     if (label) {
       const propertyName = searchData?.propertyName ?? "";
-      label.textContent = propertyName ? `${propertyName} , ${mapData.label}` : mapData.label;
+      setTextIfChanged(label, propertyName ? `${propertyName} , ${mapData.label}` : mapData.label);
     }
     if (googleMapsLink && googleMapsLink.href !== googleMapsUrl)
       googleMapsLink.href = googleMapsUrl;
@@ -1444,7 +1499,7 @@
     if (copyBtn) {
       const defaultCopyLabel = `Copy ${coordsText}`;
       if (!copyBtn.disabled)
-        copyBtn.textContent = defaultCopyLabel;
+        setTextIfChanged(copyBtn, defaultCopyLabel);
       copyBtn.onclick = async () => {
         copyBtn.disabled = true;
         const text = `${mapData.lat.toFixed(6)}, ${mapData.lng.toFixed(6)}`;
@@ -1507,7 +1562,7 @@
       inline.id = NIGHTLY_INLINE_ID;
       priceLine.appendChild(inline);
     }
-    inline.textContent = `${parseCurrency(nightly, symbol)}/n`;
+    setTextIfChanged(inline, `${parseCurrency(nightly, symbol)}/n`);
   };
   var loadTemplates = () => {
     return readJsonStore(TEMPLATES_KEY, DEFAULT_TEMPLATES, {
@@ -2066,7 +2121,7 @@ Thanks!`;
       document.getElementById(TEMPLATE_BAR_ID)?.remove();
       return;
     }
-    const composer = Array.from(document.querySelectorAll('textarea, [contenteditable="true"]')).find((el) => isVisible(el));
+    const composer = Array.from(document.querySelectorAll('textarea, [contenteditable="true"]')).find((el) => isVisible(el) && !el.closest(`#${TEMPLATE_BAR_ID}`));
     if (!composer || !composer.parentElement) {
       document.getElementById(TEMPLATE_BAR_ID)?.remove();
       return;
@@ -2086,6 +2141,10 @@ Thanks!`;
       const isSelected = template.id === selected ? " selected" : "";
       return `<option value="${escapeHtml(template.id)}"${isSelected}>${escapeHtml(template.name)}</option>`;
     }).join("");
+    const signature = JSON.stringify(templates);
+    if (bar.dataset.signature === signature && bar.querySelector("select"))
+      return;
+    bar.dataset.signature = signature;
     bar.innerHTML = "<span>Message templates</span>" + `<select>${options}</select>` + '<button data-action="insert">Insert</button>' + '<button data-action="manage">Manage</button>' + `<div id="${TEMPLATE_EDITOR_ID}">` + '<input data-field="name" type="text" placeholder="Template name" />' + '<textarea data-field="body" placeholder="Template message body"></textarea>' + '<div class="ab-property-plus-editor-actions">' + '<button data-action="save-new">Save as new</button>' + '<button data-action="update">Update selected</button>' + '<button data-action="delete">Delete selected</button>' + '<button data-action="close">Close</button>' + "</div>" + "</div>";
     const select = bar.querySelector("select");
     const insertBtn = bar.querySelector('button[data-action="insert"]');

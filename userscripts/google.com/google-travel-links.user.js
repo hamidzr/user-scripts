@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-travel-links.user.js
-// @version              0.1.3
+// @version              0.1.5
 // ==/UserScript==
 
 'use strict';
@@ -327,16 +327,62 @@
     params.set("adults", String(getPositiveGuestCount(ctx.guests)));
     return `https://www.expedia.com/Hotel-Search?${params.toString()}`;
   };
+  var HOTEL_LAUNCHER_BASE = "https://utils.lbyte.app/hotel-launcher/";
+  var buildHotelLauncherUrl = (ctx) => {
+    const params = new URLSearchParams;
+    const propertyName = ctx.source === "airbnb" ? "" : cleanPart(ctx.propertyName);
+    if (propertyName) {
+      params.set("tab", "property");
+      params.set("property", propertyName);
+    }
+    const destination = getPreferredSearchLocationText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
+    if (destination)
+      params.set("destination", destination);
+    const range = getStayDateRange(ctx);
+    if (range) {
+      params.set("checkin", ctx.checkin);
+      params.set("checkout", ctx.checkout);
+    } else if (ctx.checkin) {
+      params.set("checkin", ctx.checkin);
+    }
+    if (Number.isFinite(ctx.guests) && (ctx.guests ?? 0) > 0) {
+      params.set("guests", String(getPositiveGuestCount(ctx.guests)));
+    }
+    const query = params.toString();
+    return query ? `${HOTEL_LAUNCHER_BASE}?${query}` : HOTEL_LAUNCHER_BASE;
+  };
+  var buildBookingSearchUrl = (ctx) => {
+    const text = getPrimarySearchText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
+    const params = new URLSearchParams({ ss: text });
+    if (getStayDateRange(ctx)) {
+      params.set("checkin", ctx.checkin);
+      params.set("checkout", ctx.checkout);
+    }
+    params.set("group_adults", String(getPositiveGuestCount(ctx.guests)));
+    params.set("no_rooms", "1");
+    params.set("group_children", "0");
+    return `https://www.booking.com/searchresults.html?${params.toString()}`;
+  };
+  var buildTripAdvisorLuckyUrl = (text) => {
+    const params = new URLSearchParams({ q: `site:tripadvisor.com ${text}`, btnI: "1" });
+    return `https://www.google.com/search?${params.toString()}`;
+  };
   var buildHotelSearchLinks = (ctx) => {
     const primary = getPrimarySearchText(ctx) || getDestinationSearchText(ctx);
     const maps = getGoogleMapsText(ctx);
     const tripAdvisor = getTripAdvisorText(ctx) || primary;
     const googleTravel = buildGoogleTravelUrl(ctx);
+    const booking = buildBookingSearchUrl(ctx);
     const encodedPrimary = encodeURIComponent(primary);
     const encodedMaps = encodeURIComponent(maps);
-    const encodedTripAdvisor = encodeURIComponent(tripAdvisor);
     const propertyLabel = cleanPart(ctx.propertyName) || cleanPart(ctx.city) || "property";
     return [
+      {
+        service: "hotel-launcher",
+        label: "Launcher",
+        href: buildHotelLauncherUrl(ctx),
+        title: `Search everywhere with Hotel Launcher: ${propertyLabel}`
+      },
       {
         service: "google",
         label: "Google",
@@ -358,7 +404,7 @@
       {
         service: "booking",
         label: "Booking",
-        href: `https://www.booking.com/searchresults.html?ss=${encodedPrimary}`,
+        href: booking,
         title: `Search Booking.com: ${propertyLabel}`
       },
       {
@@ -370,7 +416,7 @@
       {
         service: "tripadvisor",
         label: "TripAdvisor",
-        href: `https://www.tripadvisor.com/Search?q=${encodedTripAdvisor}`,
+        href: buildTripAdvisorLuckyUrl(tripAdvisor),
         title: `Search TripAdvisor: ${propertyLabel}`
       },
       {
@@ -677,7 +723,7 @@
     hoverColor: "#1a73e8",
     marginTop: "10px"
   });
-  var LINK_ORDER = ["booking", "expedia", "super"];
+  var LINK_ORDER = ["hotel-launcher", "booking", "expedia", "super"];
   var getPageHotelName = () => {
     const rawTitle = document.title;
     const cleaned = cleanGoogleTravelHotelName(rawTitle);
