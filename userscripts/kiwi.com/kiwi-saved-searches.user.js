@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/kiwi.com/kiwi-saved-searches.user.js
-// @version              0.4.0
+// @version              0.4.1
 // ==/UserScript==
 
 'use strict';
@@ -652,6 +652,13 @@
 `;
 
   // src/lib/text.ts
+  var safeDecodeURIComponent = (text) => {
+    try {
+      return decodeURIComponent(text);
+    } catch (_e) {
+      return text;
+    }
+  };
   var normalizeWhitespace = (value) => (value ?? "").replace(/\s+/g, " ").trim();
 
   // src/kiwi.com/kiwi-saved-searches.helpers.ts
@@ -663,7 +670,7 @@
     return value.split(/[\s-]+/).filter(Boolean).map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`).join(" ");
   };
   var slugToLabel = (slug) => {
-    return titleCase(decodeURIComponent(slug).replace(/-\d+km$/i, "").replace(/-/g, " "));
+    return titleCase(safeDecodeURIComponent(slug).replace(/-\d+km$/i, "").replace(/-/g, " "));
   };
   var splitDestinations = (value) => {
     return value.split(",").map((part) => part.trim()).filter(Boolean);
@@ -708,7 +715,7 @@
     };
   };
   var parsePathSearch = (url, labels) => {
-    const parts = url.pathname.split("/").map(decodeURIComponent).filter(Boolean);
+    const parts = url.pathname.split("/").map(safeDecodeURIComponent).filter(Boolean);
     const searchIndex = parts.indexOf("search");
     if (searchIndex < 0)
       return null;
@@ -760,10 +767,15 @@
     const match = ISO_DATE.exec(value);
     if (!match)
       return null;
+    const year = Number(match[1]);
     const month = Number(match[2]);
-    if (month < 1 || month > 12)
+    const day = Number(match[3]);
+    const date = new Date(0);
+    date.setUTCFullYear(year, month - 1, day);
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
       return null;
-    return { year: Number(match[1]), month, day: Number(match[3]) };
+    }
+    return { year, month, day };
   };
   var formatKiwiDate = (value, currentYear) => {
     const flex = /^(.+)_flex(\d+)$/.exec(value);
@@ -781,6 +793,8 @@
     const full = (d) => `${d.day} ${month(d)}${year(d)}`;
     if (!end || parts[0] === parts[1])
       return full(start);
+    if (end && lastDayBefore(end, start))
+      return value;
     if (start.year === end.year && start.month === end.month) {
       return `${start.day}-${end.day} ${month(end)}${year(end)}`;
     }
@@ -788,9 +802,10 @@
       return `${start.day} ${month(start)} - ${full(end)}`;
     return `${full(start)} - ${full(end)}`;
   };
+  var lastDayBefore = (a, b) => a.year !== b.year ? a.year < b.year : a.month !== b.month ? a.month < b.month : a.day < b.day;
   var isPastKiwiDate = (value, today) => {
     const last = value.replace(/_flex\d+$/, "").split("_").at(-1) ?? "";
-    return ISO_DATE.test(last) && last < today;
+    return parseIsoDate(last) !== null && last < today;
   };
   var describeRoute = (search) => {
     return `${search.originLabel} to ${search.destinationLabels.join(", ")}`;
@@ -875,11 +890,13 @@
     return Math.round(Math.min(Math.max(value, min), Math.max(min, max)));
   };
   var clampPanelLayout = (layout, viewport, box) => {
+    const maxWidth = Math.max(0, viewport.width - VIEWPORT_MARGIN);
+    const maxHeight = Math.max(0, viewport.height - VIEWPORT_MARGIN);
     return {
       right: clamp(layout.right, 0, viewport.width - box.width),
       bottom: clamp(layout.bottom, 0, viewport.height - box.height),
-      width: clamp(layout.width, MIN_PANEL_WIDTH, viewport.width - VIEWPORT_MARGIN),
-      height: layout.height === null ? null : clamp(layout.height, MIN_PANEL_HEIGHT, viewport.height - VIEWPORT_MARGIN)
+      width: clamp(layout.width, Math.min(MIN_PANEL_WIDTH, maxWidth), maxWidth),
+      height: layout.height === null ? null : clamp(layout.height, Math.min(MIN_PANEL_HEIGHT, maxHeight), maxHeight)
     };
   };
   var parsePanelLayout = (value) => {

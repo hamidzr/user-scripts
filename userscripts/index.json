@@ -10,7 +10,7 @@
         {
           "name": "Airbnb Property Plus",
           "description": "Adds quick actions, message templates, and pricing helpers on Airbnb listing pages",
-          "version": "0.5.9",
+          "version": "0.5.10",
           "matches": [
             "https://www.airbnb.com/*"
           ],
@@ -19,7 +19,7 @@
         {
           "name": "Airbnb Listing Score",
           "description": "Wilson lower-bound + page-relative scoring with color-coded score pills, text dimming, sort controls, and all-pages loading",
-          "version": "1.13.3",
+          "version": "1.13.4",
           "matches": [
             "https://www.airbnb.com/*"
           ],
@@ -36,7 +36,7 @@
         {
           "name": "AliExpress Review Score Color Borders",
           "description": "Score, filter, and highlight AliExpress search results",
-          "version": "1.3.2",
+          "version": "1.3.3",
           "matches": [
             "https://www.aliexpress.com/w/*",
             "https://www.aliexpress.us/w/*",
@@ -60,7 +60,7 @@
         {
           "name": "Amazon Review Score Color Borders",
           "description": "Rank Amazon results by a 95% lower bound on star rating, optionally with price",
-          "version": "3.1.2",
+          "version": "3.1.3",
           "matches": [
             "https://www.amazon.com/s*",
             "https://www.amazon.com/*/s*",
@@ -180,7 +180,7 @@
         {
           "name": "Booking Hotel Links",
           "description": "Adds external hotel search links on Booking.com property and checkout pages",
-          "version": "0.1.9",
+          "version": "0.1.10",
           "matches": [
             "https://www.booking.com/hotel/*",
             "https://www.booking.com/book.html*",
@@ -191,7 +191,7 @@
         {
           "name": "Booking Listing Score",
           "description": "Conservative review-count-aware scores for Booking.com list cards and map pins, with score/value sorting and a min-reviews filter",
-          "version": "0.4.1",
+          "version": "0.4.2",
           "matches": [
             "https://www.booking.com/searchresults*"
           ],
@@ -264,7 +264,7 @@
         {
           "name": "Docketwise Smart Form Export",
           "description": "Export smart form answers to markdown/pdf and prompt to autosave unsaved changes",
-          "version": "1.4.2",
+          "version": "1.4.3",
           "matches": [
             "https://app.docketwise.com/*/smart_forms/*/edit*",
             "https://app.docketwise.com/smart_forms/*/edit*"
@@ -282,7 +282,7 @@
         {
           "name": "eBay Search Enhancer",
           "description": "Preserve filters on search, add reset button, highlight keywords including negative keywords in red",
-          "version": "1.3.4",
+          "version": "1.3.5",
           "matches": [
             "https://www.ebay.com/*",
             "https://www.ebay.com.au/*",
@@ -320,7 +320,7 @@
         {
           "name": "Gemini Auto-focus",
           "description": "Focus the editor, default to the 4 Neon model with Medium thinking on each chat load, and map Ctrl+N / Ctrl+F to Gemini actions",
-          "version": "1.7.0",
+          "version": "1.7.1",
           "matches": [
             "https://gemini.google.com/*"
           ],
@@ -337,7 +337,7 @@
         {
           "name": "GitHub PullRequests Plus",
           "description": "Display diff stats next to each pull request in the list view",
-          "version": "0.4.1",
+          "version": "0.4.2",
           "matches": [
             "https://github.com/*/*/pulls",
             "https://github.com/*/*/pulls/*"
@@ -364,7 +364,7 @@
         {
           "name": "Add to Roamline",
           "description": "Send a place open in Google Maps to a Roamline trip or route.",
-          "version": "1.0.1797075749",
+          "version": "1.0.1797162612",
           "matches": [
             "https://www.google.com/maps/*",
             "https://google.com/maps/*"
@@ -393,7 +393,7 @@
         {
           "name": "Google Travel Links",
           "description": "Adds Booking, Expedia, and Super shortcuts to Google Travel hotel pages",
-          "version": "0.1.5",
+          "version": "0.1.6",
           "matches": [
             "https://www.google.com/travel/*"
           ],
@@ -410,7 +410,7 @@
         {
           "name": "Hostelworld Enhancer",
           "description": "Review-aware listing scores with score/value sorting and a min-reviews filter, review search panel with live regex filter + quick search buttons",
-          "version": "2.3.2",
+          "version": "2.3.3",
           "matches": [
             "https://www.hostelworld.com/*"
           ],
@@ -427,7 +427,7 @@
         {
           "name": "Kiwi Saved Searches",
           "description": "Saves and reloads one-way Kiwi.com flight searches",
-          "version": "0.4.0",
+          "version": "0.4.1",
           "matches": [
             "https://www.kiwi.com/*"
           ],
@@ -487,7 +487,7 @@
         {
           "name": "Google Messages Latest Login Code",
           "description": "Surface the most recent login / verification code from Google Messages for one-click copying",
-          "version": "1.3.3",
+          "version": "1.3.4",
           "matches": [
             "https://messages.google.com/web/*"
           ],
@@ -522,7 +522,7 @@
         {
           "name": "Grocery Food Facts",
           "description": "Show Open Food Facts scores, allergens, additives, and nutrition on Walmart and H-E-B product pages, compare Walmart products per 100 g, and flag listings that contradict their ingredients",
-          "version": "1.4.1",
+          "version": "1.4.2",
           "matches": [
             "https://www.walmart.com/*",
             "https://www.heb.com/*"
@@ -540,7 +540,7 @@
         {
           "name": "Super.com Enhancer",
           "description": "Map pins show total price, list cards bold total, hotel detail adds search buttons",
-          "version": "1.0.8",
+          "version": "1.0.9",
           "matches": [
             "https://www.super.com/home/travel*",
             "https://www.super.com/travel/*"
@@ -558,7 +558,7 @@
         {
           "name": "Google Voice Latest Login Code",
           "description": "Surface the most recent login / verification code from Google Voice texts for one-click copying",
-          "version": "1.3.3",
+          "version": "1.3.4",
           "matches": [
             "https://voice.google.com/*"
           ],

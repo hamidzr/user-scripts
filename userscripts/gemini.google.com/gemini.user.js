@@ -11,7 +11,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/gemini.google.com/gemini.user.js
-// @version              1.7.0
+// @version              1.7.1
 // ==/UserScript==
 
 'use strict';
@@ -24,25 +24,31 @@
       if (el)
         return resolve(el);
       const endTime = Date.now() + timeoutMs;
-      const observer = new MutationObserver(() => {
-        const el = document.querySelector(selector);
-        if (el) {
-          observer.disconnect();
-          resolve(el);
-        } else if (Date.now() > endTime) {
-          observer.disconnect();
-          reject(new Error(`waitForEl("${selector}") timed out after ${timeoutMs}ms`));
-        }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => {
+      const fail = () => reject(new Error(`waitForEl("${selector}") timed out after ${timeoutMs}ms`));
+      const timer = setTimeout(() => {
         observer.disconnect();
         const el = document.querySelector(selector);
         if (el)
           resolve(el);
         else
-          reject(new Error(`waitForEl("${selector}") timed out after ${timeoutMs}ms`));
+          fail();
       }, timeoutMs);
+      const settle = (found) => {
+        clearTimeout(timer);
+        observer.disconnect();
+        resolve(found);
+      };
+      const observer = new MutationObserver(() => {
+        const el = document.querySelector(selector);
+        if (el) {
+          settle(el);
+        } else if (Date.now() > endTime) {
+          clearTimeout(timer);
+          observer.disconnect();
+          fail();
+        }
+      });
+      observer.observe(document.body ?? document.documentElement, { childList: true, subtree: true });
     });
   };
   var POLL_INTERVAL = 100;

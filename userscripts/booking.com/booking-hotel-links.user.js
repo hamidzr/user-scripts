@@ -11,7 +11,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-hotel-links.user.js
-// @version              0.1.9
+// @version              0.1.10
 // ==/UserScript==
 
 'use strict';
@@ -306,9 +306,11 @@
       children: "[]",
       expand_params: "false"
     });
-    if (ctx.checkin)
+    const checkin = parseTravelDate(ctx.checkin);
+    const checkout = parseTravelDate(ctx.checkout);
+    if (checkin)
       params.set("checkin_at", ctx.checkin);
-    if (ctx.checkout)
+    if (checkin && checkout && checkout.utcMs > checkin.utcMs)
       params.set("checkout_at", ctx.checkout);
     return `https://www.super.com/home/travel?${params.toString()}`;
   };
@@ -344,7 +346,7 @@
     if (range) {
       params.set("checkin", ctx.checkin);
       params.set("checkout", ctx.checkout);
-    } else if (ctx.checkin) {
+    } else if (ctx.checkin && parseTravelDate(ctx.checkin)) {
       params.set("checkin", ctx.checkin);
     }
     if (Number.isFinite(ctx.guests) && (ctx.guests ?? 0) > 0) {

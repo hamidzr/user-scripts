@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/voice.google.com/voice-latest-otp.user.js
-// @version              1.3.3
+// @version              1.3.4
 // ==/UserScript==
 
 'use strict';
@@ -442,8 +442,12 @@ click to copy`;
     const nowMs = now.getTime();
     let m;
     m = s.match(/([a-z]+) (\d{1,2}),? (\d{4}),? (\d{1,2}):(\d{2}) ?([ap]m)?/);
-    if (m && monthIndex(m[1]) >= 0) {
-      return new Date(Number(m[3]), monthIndex(m[1]), Number(m[2]), to24h(Number(m[4]), m[6]), Number(m[5])).getTime();
+    const validClock = (hour, minute, meridiem) => minute <= 59 && (meridiem ? hour >= 1 && hour <= 12 : hour <= 23);
+    if (m && monthIndex(m[1]) >= 0 && validClock(Number(m[4]), Number(m[5]), m[6])) {
+      const d = new Date(Number(m[3]), monthIndex(m[1]), Number(m[2]), to24h(Number(m[4]), m[6]), Number(m[5]));
+      if (d.getFullYear() === Number(m[3]) && d.getMonth() === monthIndex(m[1]) && d.getDate() === Number(m[2])) {
+        return d.getTime();
+      }
     }
     if (/^(just )?now$/.test(s))
       return nowMs;
@@ -454,7 +458,7 @@ click to copy`;
     if (m)
       return nowMs - Number(m[1]) * HOUR_MS;
     m = s.match(/^(\d{1,2}):(\d{2}) ?([ap]m)?$/);
-    if (m) {
+    if (m && validClock(Number(m[1]), Number(m[2]), m[3])) {
       const t = new Date(now);
       t.setHours(to24h(Number(m[1]), m[3]), Number(m[2]), 0, 0);
       if (t.getTime() > nowMs + MINUTE_MS)
@@ -476,8 +480,12 @@ click to copy`;
     m = s.match(/^([a-z]+) (\d{1,2})$/);
     if (m && monthIndex(m[1]) >= 0) {
       const d = new Date(now.getFullYear(), monthIndex(m[1]), Number(m[2]));
+      if (d.getMonth() !== monthIndex(m[1]) || d.getDate() !== Number(m[2]))
+        return null;
       if (d.getTime() > nowMs)
         d.setFullYear(d.getFullYear() - 1);
+      if (d.getMonth() !== monthIndex(m[1]) || d.getDate() !== Number(m[2]))
+        return null;
       return endOfDay(d);
     }
     return null;

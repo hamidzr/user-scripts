@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/super.com/super-com.user.js
-// @version              1.0.8
+// @version              1.0.9
 // ==/UserScript==
 
 'use strict';
@@ -99,6 +99,13 @@
   };
 
   // src/lib/text.ts
+  var safeDecodeURIComponent = (text) => {
+    try {
+      return decodeURIComponent(text);
+    } catch (_e) {
+      return text;
+    }
+  };
   var normalizeWhitespace = (value) => (value ?? "").replace(/\s+/g, " ").trim();
 
   // src/lib/hotel-search.ts
@@ -278,9 +285,11 @@
       children: "[]",
       expand_params: "false"
     });
-    if (ctx.checkin)
+    const checkin = parseTravelDate(ctx.checkin);
+    const checkout = parseTravelDate(ctx.checkout);
+    if (checkin)
       params.set("checkin_at", ctx.checkin);
-    if (ctx.checkout)
+    if (checkin && checkout && checkout.utcMs > checkin.utcMs)
       params.set("checkout_at", ctx.checkout);
     return `https://www.super.com/home/travel?${params.toString()}`;
   };
@@ -316,7 +325,7 @@
     if (range) {
       params.set("checkin", ctx.checkin);
       params.set("checkout", ctx.checkout);
-    } else if (ctx.checkin) {
+    } else if (ctx.checkin && parseTravelDate(ctx.checkin)) {
       params.set("checkin", ctx.checkin);
     }
     if (Number.isFinite(ctx.guests) && (ctx.guests ?? 0) > 0) {
@@ -684,7 +693,7 @@
   };
   var getCookie = (name) => {
     const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-    return match ? decodeURIComponent(match[1]) : "";
+    return match ? safeDecodeURIComponent(match[1]) : "";
   };
   var queryOmnisearch = async (query) => {
     const params = new URLSearchParams({

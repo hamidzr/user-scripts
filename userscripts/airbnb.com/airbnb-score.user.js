@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/airbnb.com/airbnb-score.user.js
-// @version              1.13.3
+// @version              1.13.4
 // ==/UserScript==
 
 'use strict';
@@ -22,25 +22,31 @@
       if (el)
         return resolve(el);
       const endTime = Date.now() + timeoutMs;
-      const observer = new MutationObserver(() => {
-        const el = document.querySelector(selector);
-        if (el) {
-          observer.disconnect();
-          resolve(el);
-        } else if (Date.now() > endTime) {
-          observer.disconnect();
-          reject(new Error(`waitForEl("${selector}") timed out after ${timeoutMs}ms`));
-        }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => {
+      const fail = () => reject(new Error(`waitForEl("${selector}") timed out after ${timeoutMs}ms`));
+      const timer = setTimeout(() => {
         observer.disconnect();
         const el = document.querySelector(selector);
         if (el)
           resolve(el);
         else
-          reject(new Error(`waitForEl("${selector}") timed out after ${timeoutMs}ms`));
+          fail();
       }, timeoutMs);
+      const settle = (found) => {
+        clearTimeout(timer);
+        observer.disconnect();
+        resolve(found);
+      };
+      const observer = new MutationObserver(() => {
+        const el = document.querySelector(selector);
+        if (el) {
+          settle(el);
+        } else if (Date.now() > endTime) {
+          clearTimeout(timer);
+          observer.disconnect();
+          fail();
+        }
+      });
+      observer.observe(document.body ?? document.documentElement, { childList: true, subtree: true });
     });
   };
   var POLL_INTERVAL = 100;
@@ -1016,7 +1022,9 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
   var starMeanLB = (stars, reviewCount, z = 1.645) => boundedMeanLB(stars, reviewCount, 1, 5, z);
   var avgRanks = (values) => {
     const N = values.length;
-    if (N <= 1)
+    if (N === 0)
+      return [];
+    if (N === 1)
       return [0];
     const indexed = values.map((v, i) => ({ v, i }));
     indexed.sort((a, b) => a.v - b.v);
@@ -1053,13 +1061,14 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
     });
   };
   var getColorForScore = (score, maxChannel = 255) => {
-    const max = Math.max(0, maxChannel);
+    const max = Number.isFinite(maxChannel) ? Math.round(clip(maxChannel, 0, 255)) : 255;
+    const s = Number.isNaN(score) ? 0 : clip(score, 0, 1);
     let r, g;
-    if (score < 0.5) {
+    if (s < 0.5) {
       r = max;
-      g = Math.round(score * 2 * max);
+      g = Math.round(s * 2 * max);
     } else {
-      r = Math.round((1 - (score - 0.5) * 2) * max);
+      r = Math.round((1 - (s - 0.5) * 2) * max);
       g = max;
     }
     return `rgb(${r}, ${g}, 0)`;

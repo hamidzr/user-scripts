@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-body
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-score.user.js
-// @version              0.4.1
+// @version              0.4.2
 // ==/UserScript==
 
 'use strict';
@@ -293,7 +293,9 @@
   };
   var avgRanks = (values) => {
     const N = values.length;
-    if (N <= 1)
+    if (N === 0)
+      return [];
+    if (N === 1)
       return [0];
     const indexed = values.map((v, i) => ({ v, i }));
     indexed.sort((a, b) => a.v - b.v);
@@ -354,13 +356,14 @@
     return prices.map((price) => price !== null && price > 0 ? price / mid : null);
   };
   var getColorForScore = (score, maxChannel = 255) => {
-    const max = Math.max(0, maxChannel);
+    const max = Number.isFinite(maxChannel) ? Math.round(clip(maxChannel, 0, 255)) : 255;
+    const s = Number.isNaN(score) ? 0 : clip(score, 0, 1);
     let r, g;
-    if (score < 0.5) {
+    if (s < 0.5) {
       r = max;
-      g = Math.round(score * 2 * max);
+      g = Math.round(s * 2 * max);
     } else {
-      r = Math.round((1 - (score - 0.5) * 2) * max);
+      r = Math.round((1 - (s - 0.5) * 2) * max);
       g = max;
     }
     return `rgb(${r}, ${g}, 0)`;

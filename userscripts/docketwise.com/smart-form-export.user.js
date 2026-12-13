@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/docketwise.com/smart-form-export.user.js
-// @version              1.4.2
+// @version              1.4.3
 // ==/UserScript==
 
 'use strict';
@@ -95,25 +95,31 @@
       if (el)
         return resolve(el);
       const endTime = Date.now() + timeoutMs;
-      const observer = new MutationObserver(() => {
-        const el = document.querySelector(selector);
-        if (el) {
-          observer.disconnect();
-          resolve(el);
-        } else if (Date.now() > endTime) {
-          observer.disconnect();
-          reject(new Error(`waitForEl("${selector}") timed out after ${timeoutMs}ms`));
-        }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => {
+      const fail = () => reject(new Error(`waitForEl("${selector}") timed out after ${timeoutMs}ms`));
+      const timer = setTimeout(() => {
         observer.disconnect();
         const el = document.querySelector(selector);
         if (el)
           resolve(el);
         else
-          reject(new Error(`waitForEl("${selector}") timed out after ${timeoutMs}ms`));
+          fail();
       }, timeoutMs);
+      const settle = (found) => {
+        clearTimeout(timer);
+        observer.disconnect();
+        resolve(found);
+      };
+      const observer = new MutationObserver(() => {
+        const el = document.querySelector(selector);
+        if (el) {
+          settle(el);
+        } else if (Date.now() > endTime) {
+          clearTimeout(timer);
+          observer.disconnect();
+          fail();
+        }
+      });
+      observer.observe(document.body ?? document.documentElement, { childList: true, subtree: true });
     });
   };
   var injectCSS = (id, css) => {
@@ -226,19 +232,22 @@
     if (Array.isArray(val))
       return val.map(stringify).join(`
 `);
-    if (val instanceof HTMLElement)
+    if (typeof HTMLElement !== "undefined" && val instanceof HTMLElement)
       return val.innerText;
-    return JSON.stringify(val);
+    return JSON.stringify(val) ?? "";
   };
   var download = (filename, text) => {
     const content = stringify(text);
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
     const el = document.createElement("a");
-    el.setAttribute("href", "data:text/plain;charset=utf-8," + encodeURIComponent(content));
+    el.href = url;
     el.setAttribute("download", filename);
     el.style.display = "none";
     document.body.appendChild(el);
     el.click();
-    document.body.removeChild(el);
+    el.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // src/lib/store.ts

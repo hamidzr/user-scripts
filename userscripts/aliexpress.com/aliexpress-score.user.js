@@ -16,7 +16,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/aliexpress.com/aliexpress-score.user.js
-// @version              1.3.2
+// @version              1.3.3
 // ==/UserScript==
 
 'use strict';
@@ -36,7 +36,9 @@
   var starMeanLB = (stars, reviewCount, z = 1.645) => boundedMeanLB(stars, reviewCount, 1, 5, z);
   var avgRanks = (values) => {
     const N = values.length;
-    if (N <= 1)
+    if (N === 0)
+      return [];
+    if (N === 1)
       return [0];
     const indexed = values.map((v, i) => ({ v, i }));
     indexed.sort((a, b) => a.v - b.v);
@@ -79,13 +81,14 @@
     })));
   };
   var getColorForScore = (score, maxChannel = 255) => {
-    const max = Math.max(0, maxChannel);
+    const max = Number.isFinite(maxChannel) ? Math.round(clip(maxChannel, 0, 255)) : 255;
+    const s = Number.isNaN(score) ? 0 : clip(score, 0, 1);
     let r, g;
-    if (score < 0.5) {
+    if (s < 0.5) {
       r = max;
-      g = Math.round(score * 2 * max);
+      g = Math.round(s * 2 * max);
     } else {
-      r = Math.round((1 - (score - 0.5) * 2) * max);
+      r = Math.round((1 - (s - 0.5) * 2) * max);
       g = max;
     }
     return `rgb(${r}, ${g}, 0)`;

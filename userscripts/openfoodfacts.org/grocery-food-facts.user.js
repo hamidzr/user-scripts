@@ -11,7 +11,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/openfoodfacts.org/grocery-food-facts.user.js
-// @version              1.4.1
+// @version              1.4.2
 // ==/UserScript==
 
 'use strict';
@@ -265,10 +265,10 @@
   var OZ_IN_GRAMS = UNIT_SIZES.oz;
   var CONFLICT_RATIO = 0.3;
   var parseAmount = (amount, unit) => {
-    const match = amount?.match(/(\d+(?:\.\d+)?)\s*(mg|mcg|g)?/i);
+    const match = amount?.match(/(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(mg|mcg|g)?/i);
     if (!match)
       return null;
-    const value = Number(match[1]);
+    const value = Number(match[1].replace(/,/g, ""));
     const given = match[2]?.toLowerCase() ?? unit;
     if (given === unit)
       return value;
@@ -279,7 +279,7 @@
     return null;
   };
   var parseServingGrams = (serving) => {
-    const metric = serving?.match(/(\d+(?:\.\d+)?)\s*(?:g|ml)\b/i);
+    const metric = serving?.match(/(\d+(?:\.\d+)?)\s*(?:grams?|g|ml)\b/i);
     if (metric)
       return Number(metric[1]);
     const ounces = serving?.match(/(\d+(?:\.\d+)?)\s*(?:fl\.? )?oz\b/i);
@@ -1243,7 +1243,13 @@
   var compare = null;
   var readNextData = (doc) => {
     const text = doc.querySelector(sels2.nextData)?.textContent;
-    return text ? JSON.parse(text) : null;
+    if (!text)
+      return null;
+    try {
+      return JSON.parse(text);
+    } catch (_e) {
+      return null;
+    }
   };
   var readProductPage = (doc, productId) => {
     const nextData = readNextData(doc);

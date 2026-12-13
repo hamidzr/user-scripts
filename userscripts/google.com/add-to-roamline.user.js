@@ -1,14 +1,16 @@
 // ==UserScript==
 // @name         Add to Roamline
 // @namespace    https://roamline.lbyte.app
-// @version      1.0.1797075749
+// @version      1.0.1797162612
 // @description  Send a place open in Google Maps to a Roamline trip or route.
 // @match        https://www.google.com/maps/*
 // @match        https://google.com/maps/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_deleteValue
 // @connect      roamline.lbyte.app
+// @connect      auth.latentbyte.com
 // @run-at       document-idle
 // @noframes
 // @license      MIT
@@ -60,13 +62,342 @@
   var exports_add_to_roamline = {};
   __export(exports_add_to_roamline, {
     BASE_URL: () => BASE_URL,
+    DEVICE_CLIENT_ID: () => DEVICE_CLIENT_ID,
+    LOGTO_ENDPOINT: () => LOGTO_ENDPOINT,
     managerEnv: () => managerEnv,
     mountAddToRoamline: () => mountAddToRoamline,
     readMapsPlace: () => readMapsPlace,
     stopBody: () => stopBody
   });
+
+  // src/lbkit/device-auth.ts
+  var DEVICE_AUTH_STORAGE_KEY = "lbkit.device-auth";
+  var DEVICE_AUTH_REFRESH_MARGIN_MS = 60000;
+  var REQUEST_TIMEOUT_MS = 1e4;
+  var DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+  var ERROR_CODE = /^[\w.-]{1,64}$/;
+
+  class DeviceAuthError extends Error {
+    code;
+    status;
+    constructor(code, status) {
+      super(status === undefined ? `device auth failed: ${code}` : `device auth failed: ${code} (status ${status})`);
+      this.name = "DeviceAuthError";
+      this.code = code;
+      this.status = status;
+    }
+  }
+  function defaultSleep(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(new DeviceAuthError("aborted"));
+        return;
+      }
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(new DeviceAuthError("aborted"));
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+  function asRecord(value) {
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  }
+  function oauthCode(data) {
+    return typeof data.error === "string" && ERROR_CODE.test(data.error) ? data.error : undefined;
+  }
+  function positiveSeconds(value) {
+    return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+  }
+  function completeVerificationUri(verificationUri, userCode) {
+    try {
+      const url = new URL(verificationUri);
+      url.searchParams.set("user_code", userCode);
+      return url.toString();
+    } catch {
+      return;
+    }
+  }
+
+  class DeviceAuthClient {
+    deviceUrl;
+    tokenUrl;
+    clientId;
+    resource;
+    scope;
+    storage;
+    storageKey;
+    fetchFn;
+    sleep;
+    now;
+    pending = null;
+    inflightRefresh = null;
+    constructor(options) {
+      const endpoint = options.logtoEndpoint.replace(/\/+$/, "").replace(/\/oidc$/, "");
+      if (!endpoint)
+        throw new Error("DeviceAuthClient: logtoEndpoint is empty");
+      if (!options.clientId)
+        throw new Error("DeviceAuthClient: clientId is empty");
+      if (!options.resource)
+        throw new Error("DeviceAuthClient: resource is empty");
+      if (!options.storage)
+        throw new Error("DeviceAuthClient: storage is required");
+      this.deviceUrl = `${endpoint}/oidc/device/auth`;
+      this.tokenUrl = `${endpoint}/oidc/token`;
+      this.clientId = options.clientId;
+      this.resource = options.resource;
+      const scopes = ["openid", "offline_access"];
+      for (const scope of options.scopes ?? []) {
+        const trimmed = scope.trim();
+        if (trimmed && !scopes.includes(trimmed))
+          scopes.push(trimmed);
+      }
+      this.scope = scopes.join(" ");
+      this.storage = options.storage;
+      this.storageKey = options.storageKey || DEVICE_AUTH_STORAGE_KEY;
+      this.fetchFn = options.fetch;
+      this.sleep = options.sleep ?? defaultSleep;
+      this.now = options.now ?? Date.now;
+    }
+    async start() {
+      const data = await this.postForm(this.deviceUrl, {
+        client_id: this.clientId,
+        resource: this.resource,
+        scope: this.scope
+      });
+      const deviceCode = data.device_code;
+      const userCode = data.user_code;
+      const verificationUri = data.verification_uri;
+      const expiresIn = positiveSeconds(data.expires_in);
+      if (typeof deviceCode !== "string" || !deviceCode || typeof userCode !== "string" || !userCode || typeof verificationUri !== "string" || !verificationUri || expiresIn === undefined) {
+        throw new DeviceAuthError("malformed_response");
+      }
+      const intervalSeconds = positiveSeconds(data.interval);
+      const complete = typeof data.verification_uri_complete === "string" && data.verification_uri_complete ? data.verification_uri_complete : completeVerificationUri(verificationUri, userCode);
+      const device = {
+        deviceCode,
+        userCode,
+        verificationUri,
+        expiresIn,
+        interval: Math.max(5, intervalSeconds ?? 5),
+        ...complete ? { verificationUriComplete: complete } : {}
+      };
+      this.pending = { device, startedAt: this.now() };
+      return device;
+    }
+    async poll(device, options = {}) {
+      const pending = device === undefined ? this.pending : this.pending?.device.deviceCode === device.deviceCode ? this.pending : null;
+      const active = device ?? pending?.device;
+      if (!active)
+        throw new DeviceAuthError("no_device_authorization");
+      const signal = options.signal;
+      const startedAt = pending?.startedAt ?? this.now();
+      const deadline = startedAt + active.expiresIn * 1000;
+      let intervalMs = Math.max(5, active.interval) * 1000;
+      for (;; ) {
+        if (signal?.aborted)
+          throw new DeviceAuthError("aborted");
+        if (this.now() >= deadline) {
+          this.clearPending(active);
+          throw new DeviceAuthError("expired_token");
+        }
+        await this.sleep(intervalMs, signal);
+        if (signal?.aborted)
+          throw new DeviceAuthError("aborted");
+        if (this.now() >= deadline) {
+          this.clearPending(active);
+          throw new DeviceAuthError("expired_token");
+        }
+        let data;
+        let status;
+        try {
+          const result = await this.postFormRaw(this.tokenUrl, {
+            grant_type: DEVICE_CODE_GRANT,
+            device_code: active.deviceCode,
+            client_id: this.clientId,
+            resource: this.resource
+          }, signal);
+          data = result.data;
+          status = result.status;
+        } catch (error) {
+          if (error instanceof DeviceAuthError)
+            throw error;
+          throw new DeviceAuthError("network_error");
+        }
+        const code = oauthCode(data);
+        if (status >= 200 && status < 300 && typeof data.access_token === "string" && data.access_token) {
+          const tokens = this.tokenSetFrom(data, "");
+          if (!tokens)
+            throw new DeviceAuthError("malformed_response", status);
+          await this.save(tokens);
+          this.clearPending(active);
+          return tokens.accessToken;
+        }
+        if (code === "authorization_pending")
+          continue;
+        if (code === "slow_down") {
+          intervalMs += 5000;
+          continue;
+        }
+        this.clearPending(active);
+        throw new DeviceAuthError(code ?? `http_${status}`, status);
+      }
+    }
+    async getAccessToken() {
+      const stored = await this.load();
+      if (stored) {
+        if (stored.accessToken && stored.expiresAt - DEVICE_AUTH_REFRESH_MARGIN_MS > this.now()) {
+          return stored.accessToken;
+        }
+        if (!stored.refreshToken) {
+          await this.storage.remove(this.storageKey);
+          throw new DeviceAuthError("signed_out");
+        }
+      } else {
+        throw new DeviceAuthError("signed_out");
+      }
+      if (!this.inflightRefresh) {
+        const request = this.refresh(stored.refreshToken).finally(() => {
+          if (this.inflightRefresh === request)
+            this.inflightRefresh = null;
+        });
+        this.inflightRefresh = request;
+      }
+      return this.inflightRefresh;
+    }
+    async signOut() {
+      this.pending = null;
+      await this.storage.remove(this.storageKey);
+    }
+    clearPending(device) {
+      if (this.pending?.device.deviceCode === device.deviceCode)
+        this.pending = null;
+    }
+    async refresh(refreshToken) {
+      let data;
+      let status;
+      try {
+        const result = await this.postFormRaw(this.tokenUrl, {
+          grant_type: "refresh_token",
+          refresh_token: refreshToken,
+          client_id: this.clientId,
+          resource: this.resource
+        });
+        data = result.data;
+        status = result.status;
+      } catch (error) {
+        if (error instanceof DeviceAuthError)
+          throw error;
+        throw new DeviceAuthError("network_error");
+      }
+      const code = oauthCode(data);
+      if (status >= 200 && status < 300 && typeof data.access_token === "string" && data.access_token) {
+        const tokens = this.tokenSetFrom(data, refreshToken);
+        if (!tokens)
+          throw new DeviceAuthError("malformed_response", status);
+        await this.save(tokens);
+        return tokens.accessToken;
+      }
+      if (code === "invalid_grant") {
+        await this.storage.remove(this.storageKey);
+        throw new DeviceAuthError("signed_out", status);
+      }
+      throw new DeviceAuthError(code ?? `http_${status}`, status);
+    }
+    tokenSetFrom(data, fallbackRefreshToken) {
+      if (typeof data.access_token !== "string" || !data.access_token)
+        return null;
+      const expiresIn = positiveSeconds(data.expires_in);
+      if (expiresIn === undefined)
+        return null;
+      return {
+        accessToken: data.access_token,
+        refreshToken: typeof data.refresh_token === "string" && data.refresh_token ? data.refresh_token : fallbackRefreshToken,
+        expiresAt: this.now() + expiresIn * 1000
+      };
+    }
+    async load() {
+      const raw = await this.storage.get(this.storageKey);
+      if (raw === null || raw === "")
+        return null;
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        await this.storage.remove(this.storageKey);
+        return null;
+      }
+      const data = asRecord(parsed);
+      if (typeof data.accessToken !== "string" || typeof data.expiresAt !== "number") {
+        await this.storage.remove(this.storageKey);
+        return null;
+      }
+      return {
+        accessToken: data.accessToken,
+        refreshToken: typeof data.refreshToken === "string" ? data.refreshToken : "",
+        expiresAt: data.expiresAt
+      };
+    }
+    async save(tokens) {
+      await this.storage.set(this.storageKey, JSON.stringify(tokens));
+    }
+    async postForm(url, fields) {
+      const { data, status } = await this.postFormRaw(url, fields);
+      if (status < 200 || status >= 300) {
+        throw new DeviceAuthError(oauthCode(data) ?? `http_${status}`, status);
+      }
+      return data;
+    }
+    async postFormRaw(url, fields, signal) {
+      const doFetch = this.fetchFn ?? ((u, init) => globalThis.fetch(u, init));
+      const init = {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json"
+        },
+        body: new URLSearchParams(fields).toString(),
+        redirect: "error"
+      };
+      const timeout = typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined;
+      if (signal && timeout && "any" in AbortSignal) {
+        init.signal = AbortSignal.any([signal, timeout]);
+      } else {
+        const only = signal ?? timeout;
+        if (only)
+          init.signal = only;
+      }
+      let res;
+      try {
+        res = await doFetch(url, init);
+      } catch (error) {
+        if (signal?.aborted)
+          throw new DeviceAuthError("aborted");
+        const name = error instanceof Error ? error.name : "";
+        if (name === "AbortError" || name === "TimeoutError") {
+          throw new DeviceAuthError(signal ? "aborted" : "network_error");
+        }
+        throw error;
+      }
+      let json = null;
+      try {
+        json = await res.json();
+      } catch {}
+      return { data: asRecord(json), status: res.status };
+    }
+  }
+
+  // src/userscript/add-to-roamline.ts
   var BASE_URL = "https://roamline.lbyte.app";
+  var LOGTO_ENDPOINT = "https://auth.latentbyte.com";
+  var DEVICE_CLIENT_ID = "2yk5xx29eynapix7tohb3";
   var STOP_NAME_MAX = 120;
+  var AUTH_STORAGE_KEY = "roamline.device-auth";
+  var LEGACY_TOKEN_KEY = "roamline.token";
   var FEATURE_ID = /!1s(0x[0-9a-f]+:0x[0-9a-f]+)/i;
   var PIN = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/;
   var VIEW = /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/;
@@ -121,7 +452,27 @@
       }
     };
   }
-  var KEYS = { token: "roamline.token", pick: "roamline.lastPick", spot: "roamline.panelSpot" };
+  var KEYS = {
+    pick: "roamline.lastPick",
+    spot: "roamline.panelSpot",
+    lease: "roamline.refreshLease"
+  };
+  var REFRESH_LEASE_MS = 15000;
+  function defaultWait(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  function freshStoredToken(env) {
+    try {
+      const raw = env.get(AUTH_STORAGE_KEY);
+      if (!raw)
+        return null;
+      const parsed = JSON.parse(raw);
+      const now = env.authNow ? env.authNow() : Date.now();
+      return typeof parsed.accessToken === "string" && parsed.accessToken && typeof parsed.expiresAt === "number" && parsed.expiresAt - DEVICE_AUTH_REFRESH_MARGIN_MS > now ? parsed.accessToken : null;
+    } catch {
+      return null;
+    }
+  }
   function lastPick(env) {
     try {
       const value = JSON.parse(env.get(KEYS.pick) ?? "null");
@@ -132,8 +483,10 @@
   }
   function errorText(response) {
     const code = response.body?.error;
+    if (response.status === 0)
+      return "Could not reach Roamline. Check your connection.";
     if (response.status === 401)
-      return "Roamline did not accept the token. Roamline tokens are retired; script sign-in is coming.";
+      return "Roamline did not accept the sign-in. Sign in again.";
     if (response.status === 404)
       return "That trip or route is gone. Pick another.";
     if (code === "already-on-route")
@@ -203,7 +556,54 @@
     const restoreSpot = makeMovable();
     let picker = null;
     let shownId = null;
-    const api = (method, path, body) => env.request(method, `${BASE_URL}${path}`, env.get(KEYS.token) ?? "", body);
+    env.remove(LEGACY_TOKEN_KEY);
+    const auth = new DeviceAuthClient({
+      logtoEndpoint: LOGTO_ENDPOINT,
+      clientId: env.deviceClientId ?? DEVICE_CLIENT_ID,
+      resource: `${BASE_URL}/mcp/account`,
+      scopes: ["roamline:account"],
+      storage: { get: env.get, set: env.set, remove: env.remove },
+      storageKey: AUTH_STORAGE_KEY,
+      ...env.deviceFetch ? { fetch: env.deviceFetch } : {},
+      ...env.authSleep ? { sleep: env.authSleep } : {},
+      ...env.authNow ? { now: env.authNow } : {}
+    });
+    async function bearer() {
+      const wait = env.authSleep ?? defaultWait;
+      const now = () => env.authNow ? env.authNow() : Date.now();
+      if (freshStoredToken(env) || !env.get(AUTH_STORAGE_KEY))
+        return auth.getAccessToken();
+      let lease = null;
+      for (let attempt = 0;attempt < 20 && lease === null; attempt++) {
+        const current = env.get(KEYS.lease);
+        const expiry = current ? Number(current.split(":")[0]) : Number.NaN;
+        if (!current || !Number.isFinite(expiry) || expiry <= now()) {
+          lease = `${now() + REFRESH_LEASE_MS}:${Math.random().toString(36).slice(2)}`;
+          env.set(KEYS.lease, lease);
+          break;
+        }
+        await wait(750);
+        if (freshStoredToken(env))
+          return auth.getAccessToken();
+      }
+      try {
+        return await auth.getAccessToken();
+      } finally {
+        if (lease !== null && env.get(KEYS.lease) === lease)
+          env.remove(KEYS.lease);
+      }
+    }
+    async function api(method, path, body) {
+      let token;
+      try {
+        token = await bearer();
+      } catch (error) {
+        if (error instanceof DeviceAuthError && error.code === "signed_out")
+          return { status: 401, body: { error: "signed_out" } };
+        return { status: 0, body: { error: "network" } };
+      }
+      return env.request(method, `${BASE_URL}${path}`, token, body);
+    }
     function el(tag, props = {}) {
       const node = doc.createElement(tag);
       Object.assign(node, props);
@@ -261,29 +661,61 @@
         } catch {}
       };
     }
-    function showTokenForm(note) {
+    function showSignIn(note) {
       picker = null;
-      const token = el("input", { type: "password", autocomplete: "off", value: "" });
-      const tokenLabel = el("label", { textContent: "Roamline token" });
-      tokenLabel.append(token);
-      const help = el("p", { className: "msg" });
+      const help = el("p", {
+        className: "msg",
+        textContent: "Sign in with your Roamline account to add places from Maps."
+      });
+      const signIn = el("button", {
+        className: "go",
+        type: "button",
+        textContent: "Sign in to Roamline"
+      });
+      signIn.addEventListener("click", () => void startSignIn());
+      const row = el("div", { className: "row" });
+      row.append(signIn);
+      body.replaceChildren(...note ? [message(note, true)] : [], help, row);
+    }
+    async function startSignIn() {
+      body.replaceChildren(message("Starting sign-in..."));
+      let device;
+      try {
+        device = await auth.start();
+      } catch {
+        showSignIn("Sign-in could not start. Try again.");
+        return;
+      }
+      const controller = new AbortController;
+      const code = el("p", { className: "msg" });
+      code.append("Enter this code on the sign-in page: ", el("strong", { textContent: device.userCode }));
       const link = el("a", {
-        href: `${BASE_URL}/app/agents`,
+        href: device.verificationUriComplete ?? device.verificationUri,
         target: "_blank",
         rel: "noopener",
-        textContent: "Agent access"
+        textContent: "Open the sign-in page"
       });
-      help.append("Roamline tokens are retired, so this button cannot sign in yet. Script sign-in is coming; see ", link, ".");
-      const save = el("button", { className: "go", type: "button", textContent: "Save" });
-      save.addEventListener("click", () => {
-        if (!token.value.trim())
-          return;
-        env.set(KEYS.token, token.value.trim());
-        showPicker();
-      });
+      const linkLine = el("p", { className: "msg" });
+      linkLine.append(link);
+      const cancel = el("button", { className: "plain", type: "button", textContent: "Cancel" });
+      cancel.addEventListener("click", () => controller.abort());
       const row = el("div", { className: "row" });
-      row.append(save);
-      body.replaceChildren(...note ? [message(note, true)] : [], help, tokenLabel, row);
+      row.append(cancel);
+      body.replaceChildren(code, linkLine, row);
+      try {
+        await auth.poll(device, { signal: controller.signal });
+      } catch (error) {
+        if (error instanceof DeviceAuthError && error.code === "aborted")
+          showSignIn();
+        else if (error instanceof DeviceAuthError && error.code === "access_denied")
+          showSignIn("Sign-in was declined. Try again.");
+        else if (error instanceof DeviceAuthError && error.code === "expired_token")
+          showSignIn("That code expired. Try again.");
+        else
+          showSignIn("Sign-in did not finish. Try again.");
+        return;
+      }
+      showPicker();
     }
     async function loadTrip(tripId) {
       const response = await api("GET", `/api/trips/${encodeURIComponent(tripId)}`);
@@ -314,14 +746,10 @@
         body.replaceChildren(message("Open one place in Maps first.", true));
         return;
       }
-      if (!env.get(KEYS.token)) {
-        showTokenForm();
-        return;
-      }
       body.replaceChildren(message("Loading your trips..."));
       const tripsResponse = await api("GET", "/api/trips");
       if (tripsResponse.status === 401) {
-        showTokenForm(errorText(tripsResponse));
+        showSignIn(errorText(tripsResponse));
         return;
       }
       if (tripsResponse.status !== 200) {
@@ -353,7 +781,10 @@
         if (tripSelect.value !== tripId)
           return;
         if (!("routes" in trip)) {
-          status.replaceChildren(message(errorText(trip), true));
+          if (trip.status === 401)
+            showSignIn(errorText(trip));
+          else
+            status.replaceChildren(message(errorText(trip), true));
           return;
         }
         const { routes } = trip;
@@ -375,10 +806,12 @@
       const routeLabel = el("label", { textContent: "Add to" });
       routeLabel.append(routeSelect);
       const add = el("button", { className: "go", type: "button", textContent: "Add" });
-      const tokenButton = el("button", { className: "plain", type: "button", textContent: "Token" });
-      tokenButton.addEventListener("click", () => showTokenForm());
+      const signOut = el("button", { className: "plain", type: "button", textContent: "Sign out" });
+      signOut.addEventListener("click", () => {
+        auth.signOut().then(() => showSignIn());
+      });
       const row = el("div", { className: "row" });
-      row.append(tokenButton, add);
+      row.append(signOut, add);
       function plan() {
         const stops = place ? added.get(place.sourceId) ?? [] : [];
         if (stops.length === 0)
@@ -428,6 +861,10 @@
         const routeName = ([...routeSelect.options].find((o) => o.value === variantId)?.textContent ?? "").replace(/^End of /, "");
         add.disabled = true;
         const response = await api("POST", variantId ? `/api/variants/${encodeURIComponent(variantId)}/stops` : `/api/trips/${encodeURIComponent(tripId)}/stops`, reuse ? { stopId: reuse.stopId } : stop);
+        if (response.status === 401) {
+          showSignIn(errorText(response));
+          return;
+        }
         if (response.status !== 201) {
           markAdded();
           status.replaceChildren(message(errorText(response), true));
@@ -476,6 +913,29 @@
     refresh();
     return { refresh, root };
   }
+  function managerFetch(url, init) {
+    return new Promise((resolve, reject) => {
+      if (init?.signal?.aborted) {
+        reject(new Error("aborted"));
+        return;
+      }
+      const headers = init?.headers;
+      GM_xmlhttpRequest?.({
+        method: init?.method ?? "GET",
+        url,
+        headers: headers ?? {},
+        ...typeof init?.body === "string" ? { data: init.body } : {},
+        anonymous: true,
+        timeout: 1e4,
+        onload: (response) => resolve(new Response(response.responseText, {
+          status: response.status,
+          headers: { "content-type": "application/json" }
+        })),
+        onerror: () => reject(new Error("network")),
+        ontimeout: () => reject(new Error("network"))
+      });
+    });
+  }
   function managerEnv() {
     return {
       request: (method, url, token, body) => new Promise((resolve) => {
@@ -502,7 +962,9 @@
         });
       }),
       get: (key) => GM_getValue(key, null),
-      set: (key, value) => GM_setValue(key, value)
+      set: (key, value) => GM_setValue(key, value),
+      remove: (key) => GM_deleteValue?.(key),
+      deviceFetch: managerFetch
     };
   }
   function watchMaps(onChange) {

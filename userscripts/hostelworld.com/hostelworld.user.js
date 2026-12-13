@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld.user.js
-// @version              2.3.2
+// @version              2.3.3
 // ==/UserScript==
 
 'use strict';
@@ -59,6 +59,13 @@
   // src/lib/text.ts
   var escapeHtml = (text) => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
   var escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  var safeDecodeURIComponent = (text) => {
+    try {
+      return decodeURIComponent(text);
+    } catch (_e) {
+      return text;
+    }
+  };
   var normalizeWhitespace = (value) => (value ?? "").replace(/\s+/g, " ").trim();
 
   // src/lib/hotel-search.ts
@@ -238,9 +245,11 @@
       children: "[]",
       expand_params: "false"
     });
-    if (ctx.checkin)
+    const checkin = parseTravelDate(ctx.checkin);
+    const checkout = parseTravelDate(ctx.checkout);
+    if (checkin)
       params.set("checkin_at", ctx.checkin);
-    if (ctx.checkout)
+    if (checkin && checkout && checkout.utcMs > checkin.utcMs)
       params.set("checkout_at", ctx.checkout);
     return `https://www.super.com/home/travel?${params.toString()}`;
   };
@@ -276,7 +285,7 @@
     if (range) {
       params.set("checkin", ctx.checkin);
       params.set("checkout", ctx.checkout);
-    } else if (ctx.checkin) {
+    } else if (ctx.checkin && parseTravelDate(ctx.checkin)) {
       params.set("checkin", ctx.checkin);
     }
     if (Number.isFinite(ctx.guests) && (ctx.guests ?? 0) > 0) {
@@ -981,7 +990,9 @@
   };
   var avgRanks = (values) => {
     const N = values.length;
-    if (N <= 1)
+    if (N === 0)
+      return [];
+    if (N === 1)
       return [0];
     const indexed = values.map((v, i) => ({ v, i }));
     indexed.sort((a, b) => a.v - b.v);
@@ -1042,13 +1053,14 @@
     return prices.map((price) => price !== null && price > 0 ? price / mid : null);
   };
   var getColorForScore = (score, maxChannel = 255) => {
-    const max = Math.max(0, maxChannel);
+    const max = Number.isFinite(maxChannel) ? Math.round(clip(maxChannel, 0, 255)) : 255;
+    const s = Number.isNaN(score) ? 0 : clip(score, 0, 1);
     let r, g;
-    if (score < 0.5) {
+    if (s < 0.5) {
       r = max;
-      g = Math.round(score * 2 * max);
+      g = Math.round(s * 2 * max);
     } else {
-      r = Math.round((1 - (score - 0.5) * 2) * max);
+      r = Math.round((1 - (s - 0.5) * 2) * max);
       g = max;
     }
     return `rgb(${r}, ${g}, 0)`;
@@ -1475,7 +1487,7 @@
     const m = window.location.pathname.match(/\/(\d+)(?:$|[?#/])/);
     return m ? m[1] : null;
   };
-  var slugToWords = (value) => decodeURIComponent(value).replace(/-/g, " ").replace(/\s+/g, " ").trim();
+  var slugToWords = (value) => safeDecodeURIComponent(value).replace(/-/g, " ").replace(/\s+/g, " ").trim();
   var getNameAndCityFromUrl = () => {
     const m = window.location.pathname.match(/hosteldetails\.php\/([^/]+)\/([^/]+)\/\d+/);
     if (!m)
