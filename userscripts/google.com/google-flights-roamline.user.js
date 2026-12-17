@@ -12,7 +12,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-flights-roamline.user.js
-// @version              0.4.0
+// @version              0.4.2
 // ==/UserScript==
 
 'use strict';
@@ -42,7 +42,12 @@
     let disconnectTimer = null;
     let currentTarget = opts?.root ?? null;
     let currentInit = opts?.observerInit ?? DEFAULT_INIT;
+    let pendingReady = false;
     const disconnect = () => {
+      if (pendingReady) {
+        pendingReady = false;
+        document.removeEventListener("DOMContentLoaded", onReady);
+      }
       if (timer) {
         window.clearTimeout(timer);
         timer = null;
@@ -82,10 +87,21 @@
         return;
       scheduleRun();
     });
+    const onReady = () => {
+      pendingReady = false;
+      observe();
+    };
     const observe = (target, options) => {
       const nextTarget = target ?? currentTarget ?? document.body;
-      if (!nextTarget)
+      if (!nextTarget) {
+        if (!pendingReady) {
+          pendingReady = true;
+          if (options)
+            currentInit = options;
+          document.addEventListener("DOMContentLoaded", onReady, { once: true });
+        }
         return;
+      }
       currentTarget = nextTarget;
       currentInit = options ?? currentInit;
       observer.disconnect();
@@ -207,9 +223,12 @@
     const pair = (f) => {
       const at = Math.floor(f);
       const next = f - at < 0.5 ? at - 1 : at + 1;
-      return [at, next].filter((v) => v >= 0 && v < n);
+      return [at, next];
     };
-    return pair(fx).flatMap((x) => pair(fy).map((y) => `${z}/${x}/${y}`));
+    const columns = pair(fx).map((v) => (v % n + n) % n);
+    const rows = pair(fy).filter((v) => v >= 0 && v < n);
+    const tiles = columns.flatMap((x) => rows.map((y) => `${z}/${x}/${y}`));
+    return [...new Set(tiles)];
   };
   var MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
   var parseTripStartMonth = (label) => {

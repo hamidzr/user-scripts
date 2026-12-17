@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/app.monarch.com/monarch-holdings-export.user.js
-// @version              1.1.2
+// @version              1.1.4
 // ==/UserScript==
 
 'use strict';
@@ -103,7 +103,12 @@
     let disconnectTimer = null;
     let currentTarget = opts?.root ?? null;
     let currentInit = opts?.observerInit ?? DEFAULT_INIT;
+    let pendingReady = false;
     const disconnect = () => {
+      if (pendingReady) {
+        pendingReady = false;
+        document.removeEventListener("DOMContentLoaded", onReady);
+      }
       if (timer) {
         window.clearTimeout(timer);
         timer = null;
@@ -143,10 +148,21 @@
         return;
       scheduleRun();
     });
+    const onReady = () => {
+      pendingReady = false;
+      observe();
+    };
     const observe = (target, options) => {
       const nextTarget = target ?? currentTarget ?? document.body;
-      if (!nextTarget)
+      if (!nextTarget) {
+        if (!pendingReady) {
+          pendingReady = true;
+          if (options)
+            currentInit = options;
+          document.addEventListener("DOMContentLoaded", onReady, { once: true });
+        }
         return;
+      }
       currentTarget = nextTarget;
       currentInit = options ?? currentInit;
       observer.disconnect();
@@ -170,13 +186,20 @@
     listener.lastHref = nextHref;
     if (listener.timer)
       window.clearTimeout(listener.timer);
+    const run = () => {
+      try {
+        listener.callback();
+      } catch (error) {
+        console.warn("[lib/page-lifecycle] location-change listener threw", error);
+      }
+    };
     if (listener.debounceMs <= 0) {
-      listener.callback();
+      run();
       return;
     }
     listener.timer = window.setTimeout(() => {
       listener.timer = null;
-      listener.callback();
+      run();
     }, listener.debounceMs);
   };
   var ensureController = () => {
@@ -195,6 +218,8 @@
         });
       },
       restore: () => {
+        if (window[KEY] !== controller)
+          return;
         history.pushState = pushState;
         history.replaceState = replaceState;
         window.removeEventListener("popstate", controller.onPopState);
@@ -232,9 +257,12 @@
     };
     controller.listeners.add(listener);
     return () => {
-      if (listener.timer)
+      if (!controller.listeners.delete(listener))
+        return;
+      if (listener.timer) {
         window.clearTimeout(listener.timer);
-      controller.listeners.delete(listener);
+        listener.timer = null;
+      }
       if (controller.listeners.size === 0)
         controller.restore();
     };

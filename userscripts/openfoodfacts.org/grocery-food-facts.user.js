@@ -11,7 +11,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/openfoodfacts.org/grocery-food-facts.user.js
-// @version              1.4.2
+// @version              1.4.4
 // ==/UserScript==
 
 'use strict';
@@ -63,7 +63,12 @@
     let disconnectTimer = null;
     let currentTarget = opts?.root ?? null;
     let currentInit = opts?.observerInit ?? DEFAULT_INIT;
+    let pendingReady = false;
     const disconnect = () => {
+      if (pendingReady) {
+        pendingReady = false;
+        document.removeEventListener("DOMContentLoaded", onReady);
+      }
       if (timer) {
         window.clearTimeout(timer);
         timer = null;
@@ -103,10 +108,21 @@
         return;
       scheduleRun();
     });
+    const onReady = () => {
+      pendingReady = false;
+      observe();
+    };
     const observe = (target, options) => {
       const nextTarget = target ?? currentTarget ?? document.body;
-      if (!nextTarget)
+      if (!nextTarget) {
+        if (!pendingReady) {
+          pendingReady = true;
+          if (options)
+            currentInit = options;
+          document.addEventListener("DOMContentLoaded", onReady, { once: true });
+        }
         return;
+      }
       currentTarget = nextTarget;
       currentInit = options ?? currentInit;
       observer.disconnect();
@@ -183,7 +199,9 @@
   var readRawStore = (key, opts) => {
     for (const adapter of getAdapters(opts?.adapters)) {
       try {
-        return adapter.readText(key);
+        const value = adapter.readText(key);
+        if (value !== null)
+          return value;
       } catch (error) {
         reportError(opts, error, {
           action: "read",
@@ -287,7 +305,7 @@
   };
   var parsePricePer100 = (price, label) => {
     const unit = label?.split("/").pop()?.trim().toLowerCase() ?? "";
-    const size = UNIT_SIZES[unit];
+    const size = Object.hasOwn(UNIT_SIZES, unit) ? UNIT_SIZES[unit] : undefined;
     return price && size ? price / size * 100 : null;
   };
   var flattenNutrients = (nutrients) => nutrients.flatMap((nutrient) => [nutrient, ...flattenNutrients(nutrient.childNutrients ?? [])]);
@@ -363,16 +381,17 @@
     ingredients: listing.ingredients ?? facts?.ingredients ?? null,
     claimConflicts: findListingConflicts(listing, facts)
   });
+  var parseStoredCompareItems = (value) => Array.isArray(value) ? value.filter((item) => typeof item === "object" && item !== null && typeof item.id === "string") : [];
   var toggleItem = (items, item) => items.some(({ id }) => id === item.id) ? items.filter(({ id }) => id !== item.id) : [...items, item].slice(-MAX_COMPARE_ITEMS);
   var disagree = (a, b, minGap) => {
     const gap = Math.abs(a - b);
     return gap >= minGap && gap >= Math.max(a, b) * CONFLICT_RATIO;
   };
   var getCell = (item, row, basis) => {
-    const grams = item.servingGrams;
-    const labelValue = item.label[row.key] ?? null;
+    const grams = item.servingGrams ?? null;
+    const labelValue = item.label?.[row.key] ?? null;
     const labelPer100 = labelValue !== null && grams ? labelValue / grams * 100 : null;
-    const offPer100 = item.off[row.key] ?? null;
+    const offPer100 = item.off?.[row.key] ?? null;
     const fromOff = () => {
       if (offPer100 === null)
         return null;
@@ -504,14 +523,16 @@
     return level ? [`${label} ${level}`] : [];
   });
   var formatAmount = (amount) => String(Math.round(amount * 10) / 10);
-  var formatNutrition = (nutriments) => NUTRITION_ROWS.flatMap(({ key, label, unit }) => {
-    const amount = Number(nutriments?.[`${key}_100g`] ?? NaN);
-    return Number.isFinite(amount) ? [{ label, value: `${formatAmount(amount)} ${unit}` }] : [];
-  });
   var readNumber = (value) => {
+    if (typeof value === "string" && !value.trim())
+      return null;
     const parsed = Number(value ?? NaN);
     return Number.isFinite(parsed) ? parsed : null;
   };
+  var formatNutrition = (nutriments) => NUTRITION_ROWS.flatMap(({ key, label, unit }) => {
+    const amount = readNumber(nutriments?.[`${key}_100g`]);
+    return amount !== null ? [{ label, value: `${formatAmount(amount)} ${unit}` }] : [];
+  });
   var readPer100 = (nutriments) => {
     const per100 = {};
     for (const [key, field, scale] of NUTRIENT_FIELDS) {
@@ -785,7 +806,7 @@
   };
   var buildCellLink = (href, text) => createElement("a", { href, target: "_blank", rel: "noopener noreferrer" }, [text]);
   var initCompare = ({ fetchFacts, readNextData }) => {
-    let items = readJsonStore(STORE_KEY, []);
+    let items = readJsonStore(STORE_KEY, [], { parse: parseStoredCompareItems });
     let basis = "per100";
     let overlay = null;
     const pending = new Set;
@@ -873,10 +894,11 @@
       return btn;
     };
     const buildHeaderCell = (item) => {
+      const name = item.name || "Untitled product";
       const remove = createElement("button", {
         type: "button",
         className: "vm-off-compare-remove",
-        ariaLabel: `Remove ${item.name}`,
+        ariaLabel: `Remove ${name}`,
         textContent: "Remove",
         onclick: () => save(items.filter(({ id }) => id !== item.id))
       });
@@ -884,7 +906,7 @@
       return createElement("th", { scope: "col" }, [
         ...image,
         createElement("div", { className: "vm-off-compare-name" }, [
-          buildCellLink(`/ip/${item.id}`, item.name)
+          buildCellLink(`/ip/${item.id}`, name)
         ]),
         remove
       ]);
@@ -909,7 +931,10 @@
       }));
     });
     const buildPriceRow = () => {
-      const cells = items.map(({ pricePer100 }) => ({ value: pricePer100, other: null }));
+      const cells = items.map(({ pricePer100 }) => ({
+        value: pricePer100 ?? null,
+        other: null
+      }));
       const best = getBestColumns(cells, "low");
       return buildRow("Price per 100 g", cells.map(({ value }, i) => {
         const text = value === null ? "-" : `$${value.toFixed(2)}`;
@@ -919,7 +944,7 @@
       }));
     };
     const buildScoreRow = (name) => buildRow(name, items.map(({ scores }) => {
-      const score = scores.find((candidate) => candidate.name === name);
+      const score = (scores ?? []).find((candidate) => candidate.name === name);
       if (!score)
         return "-";
       const pill = createElement("span", { className: `vm-off-score vm-off-tone-${score.tone}` }, [score.value]);
@@ -959,7 +984,7 @@
         buildPriceRow(),
         buildRow("Serving size", items.map(({ servingLabel }) => servingLabel ?? "-")),
         ...buildNutrientRows(),
-        buildRow("Contains", items.map(({ allergens }) => allergens.length ? allergens.join(", ") : "Not listed"), "check the package"),
+        buildRow("Contains", items.map(({ allergens }) => allergens?.length ? allergens.join(", ") : "Not listed"), "check the package"),
         ...buildClaimsRow(),
         ...["Nutri-Score", "NOVA", "Green-Score"].map(buildScoreRow),
         buildIngredientsRow()
@@ -1087,7 +1112,7 @@
     window.addEventListener("storage", (event) => {
       if (event.key !== STORE_KEY)
         return;
-      items = readJsonStore(STORE_KEY, []);
+      items = readJsonStore(STORE_KEY, [], { parse: parseStoredCompareItems });
       refresh();
     });
     return { buildButton: (productId) => buildButton(productId) };

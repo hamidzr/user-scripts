@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/meet.google.com/google-meet-auto-mute.user.js
-// @version              1.1.1
+// @version              1.1.2
 // ==/UserScript==
 
 'use strict';

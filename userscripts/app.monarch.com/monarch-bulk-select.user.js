@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/app.monarch.com/monarch-bulk-select.user.js
-// @version              1.1.3
+// @version              1.1.5
 // ==/UserScript==
 
 'use strict';
@@ -147,11 +147,21 @@
   var anchor = null;
   var pendingShiftAnchor = null;
   var DEBUG_ATTR = "data-monarch-bulk-select-logs";
+  var MAX_DEBUG_LOGS = 200;
   var log = (...args) => {
     const root = document.documentElement;
     const existing = root.getAttribute(DEBUG_ATTR);
-    const logs = existing ? JSON.parse(existing) : [];
+    let logs = [];
+    if (existing) {
+      try {
+        const parsed = JSON.parse(existing);
+        if (Array.isArray(parsed))
+          logs = parsed;
+      } catch (_e) {}
+    }
     logs.push(args);
+    if (logs.length > MAX_DEBUG_LOGS)
+      logs.splice(0, logs.length - MAX_DEBUG_LOGS);
     root.setAttribute(DEBUG_ATTR, JSON.stringify(logs));
     console.log("[Monarch Bulk Select]", ...args);
   };

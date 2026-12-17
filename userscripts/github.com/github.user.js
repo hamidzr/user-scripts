@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/github.com/github.user.js
-// @version              0.1.2
+// @version              0.1.4
 // ==/UserScript==
 
 'use strict';
@@ -41,10 +41,19 @@
       check();
     });
   };
+  var timeoutToNull = async (lookup) => {
+    try {
+      return await lookup;
+    } catch (error) {
+      if (error instanceof Error && error.message === "timeout")
+        return null;
+      throw error;
+    }
+  };
   var find = async (selector, opts) => {
     const timeout = opts?.timeout ?? DEFAULT_TIMEOUT;
     if (timeout) {
-      return pollUntil(() => find(selector, { ...opts, timeout: 0 }), timeout);
+      return timeoutToNull(pollUntil(() => find(selector, { ...opts, timeout: 0 }), timeout));
     }
     if (opts?.text) {
       return findAll(selector).find((el) => el.innerText.includes(opts.text)) ?? null;
@@ -61,6 +70,20 @@
       } catch (_e) {}
     }, intervalMs);
     return () => clearInterval(id);
+  };
+
+  // src/github.com/github-checks.helpers.ts
+  var waitForChecksToSettle = async (countChecks, opts = {}) => {
+    const readyCount = opts.readyCount ?? 5;
+    const intervalMs = opts.intervalMs ?? 100;
+    const maxAttempts = opts.maxAttempts ?? 100;
+    for (let attempt = 0;attempt < maxAttempts; attempt++) {
+      if (countChecks() > readyCount)
+        return;
+      if (attempt < maxAttempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      }
+    }
   };
 
   // src/github.com/github.user.ts
@@ -112,17 +135,7 @@
     const parent = await find(sels.statusParent, { timeout: 1e4 });
     if (!parent)
       return;
-    await new Promise((resolve) => {
-      const check = () => {
-        const statuses = findAll(sels.statusParent + " " + sels.status);
-        if (statuses.length > 5) {
-          resolve();
-        } else {
-          setTimeout(check, 100);
-        }
-      };
-      check();
-    });
+    await waitForChecksToSettle(() => findAll(sels.statusParent + " " + sels.status).length);
     await reorderStatusChecks();
     addInterval(reorderStatusChecks, 3000);
   };

@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/chatgpt.com/chatgpt.user.js
-// @version              1.1.1
+// @version              1.1.2
 // ==/UserScript==
 
 'use strict';
@@ -18,10 +18,9 @@
 
   // src/lib/dom.ts
   var simClick = (el) => {
-    el.click();
     el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-    el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    el.click();
   };
   var bindShortcutToClick = (getTarget, opts) => {
     document.addEventListener("keydown", (event) => {

@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/notion.so/open-in-app.user.js
-// @version              0.2.1
+// @version              0.2.2
 // ==/UserScript==
 
 'use strict';
@@ -42,6 +42,67 @@
 
   // src/notion.so/open-in-app.user.ts
   var exports_open_in_app_user = {};
+
+  // src/lib/store.ts
+  var SESSION_STORAGE_ADAPTER = {
+    name: "sessionStorage",
+    readText: (key) => sessionStorage.getItem(key),
+    writeText: (key, value) => {
+      sessionStorage.setItem(key, value);
+    }
+  };
+  var LOCAL_STORAGE_ADAPTER = {
+    name: "localStorage",
+    readText: (key) => {
+      return localStorage.getItem(key);
+    },
+    writeText: (key, value) => {
+      localStorage.setItem(key, value);
+    }
+  };
+  var getAdapters = (adapters) => {
+    return adapters?.length ? adapters : [LOCAL_STORAGE_ADAPTER];
+  };
+  var reportError = (opts, error, ctx) => {
+    opts?.onError?.(error, ctx);
+  };
+  var readRawStore = (key, opts) => {
+    for (const adapter of getAdapters(opts?.adapters)) {
+      try {
+        const value = adapter.readText(key);
+        if (value !== null)
+          return value;
+      } catch (error) {
+        reportError(opts, error, {
+          action: "read",
+          adapterName: adapter.name,
+          key
+        });
+      }
+    }
+    return null;
+  };
+  var readTextStore = (key, fallback, opts) => {
+    const value = readRawStore(key, opts);
+    return value === null ? fallback : value;
+  };
+  var writeTextStore = (key, value, opts) => {
+    for (const adapter of getAdapters(opts?.adapters)) {
+      try {
+        adapter.writeText(key, value);
+        return true;
+      } catch (error) {
+        reportError(opts, error, {
+          action: "write",
+          adapterName: adapter.name,
+          key
+        });
+      }
+    }
+    return false;
+  };
+
+  // src/notion.so/open-in-app.user.ts
   var SKIP_FIRST_SEG = new Set([
     "login",
     "logout",
@@ -89,9 +150,9 @@
   var toAppUrl = (url) => `notion://${url.host}${url.pathname}${url.search}${url.hash}`;
   var url = new URL(window.location.href);
   if (shouldRedirect(url)) {
-    const last = sessionStorage.getItem(SESSION_KEY);
-    if (last !== url.href) {
-      sessionStorage.setItem(SESSION_KEY, url.href);
+    const already = readTextStore(SESSION_KEY, "", { adapters: [SESSION_STORAGE_ADAPTER] }) === url.href;
+    const marked = already || writeTextStore(SESSION_KEY, url.href, { adapters: [SESSION_STORAGE_ADAPTER] });
+    if (marked && !already) {
       const target = toAppUrl(url);
       console.log("[notion-open-in-app] →", target);
       window.location.replace(target);
