@@ -13,7 +13,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/amazon.com/amazon-score.user.js
-// @version              3.1.3
+// @version              3.1.5
 // ==/UserScript==
 
 'use strict';
@@ -129,7 +129,12 @@
     let disconnectTimer = null;
     let currentTarget = opts?.root ?? null;
     let currentInit = opts?.observerInit ?? DEFAULT_INIT;
+    let pendingReady = false;
     const disconnect = () => {
+      if (pendingReady) {
+        pendingReady = false;
+        document.removeEventListener("DOMContentLoaded", onReady);
+      }
       if (timer) {
         window.clearTimeout(timer);
         timer = null;
@@ -169,10 +174,21 @@
         return;
       scheduleRun();
     });
+    const onReady = () => {
+      pendingReady = false;
+      observe();
+    };
     const observe = (target, options) => {
       const nextTarget = target ?? currentTarget ?? document.body;
-      if (!nextTarget)
+      if (!nextTarget) {
+        if (!pendingReady) {
+          pendingReady = true;
+          if (options)
+            currentInit = options;
+          document.addEventListener("DOMContentLoaded", onReady, { once: true });
+        }
         return;
+      }
       currentTarget = nextTarget;
       currentInit = options ?? currentInit;
       observer.disconnect();
@@ -206,7 +222,9 @@
   var readRawStore = (key, opts) => {
     for (const adapter of getAdapters(opts?.adapters)) {
       try {
-        return adapter.readText(key);
+        const value = adapter.readText(key);
+        if (value !== null)
+          return value;
       } catch (error) {
         reportError(opts, error, {
           action: "read",
@@ -291,6 +309,7 @@
   // src/amazon.com/amazon-score.helpers.ts
   var STARS_RE = /(\d(?:\.\d+)?)\s+out of 5 stars/i;
   var COUNT_RE = /([0-9,.]+[KMk]?)\s+(?:ratings|rating|reviews?|review)\b/i;
+  var STARS_PAREN_COUNT_RE = /out of 5 stars\s*\(([0-9,.]+[KMk]?)\)/i;
   var PAREN_COUNT_RE = /\(([0-9,.]+[KMk]?)\)/;
   var extractRatingData = (item) => {
     let stars = 0;
@@ -317,7 +336,7 @@
           stars = parseFloat(m[1]);
       }
       if (!reviewCount) {
-        const m = text.match(COUNT_RE) ?? text.match(PAREN_COUNT_RE);
+        const m = text.match(COUNT_RE) ?? text.match(STARS_PAREN_COUNT_RE) ?? text.match(PAREN_COUNT_RE);
         if (m)
           reviewCount = parseReviewCount(m[1]);
       }

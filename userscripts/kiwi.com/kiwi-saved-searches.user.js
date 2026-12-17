@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/kiwi.com/kiwi-saved-searches.user.js
-// @version              0.4.1
+// @version              0.4.3
 // ==/UserScript==
 
 'use strict';
@@ -119,13 +119,20 @@
     listener.lastHref = nextHref;
     if (listener.timer)
       window.clearTimeout(listener.timer);
+    const run = () => {
+      try {
+        listener.callback();
+      } catch (error) {
+        console.warn("[lib/page-lifecycle] location-change listener threw", error);
+      }
+    };
     if (listener.debounceMs <= 0) {
-      listener.callback();
+      run();
       return;
     }
     listener.timer = window.setTimeout(() => {
       listener.timer = null;
-      listener.callback();
+      run();
     }, listener.debounceMs);
   };
   var ensureController = () => {
@@ -144,6 +151,8 @@
         });
       },
       restore: () => {
+        if (window[KEY] !== controller)
+          return;
         history.pushState = pushState;
         history.replaceState = replaceState;
         window.removeEventListener("popstate", controller.onPopState);
@@ -181,9 +190,12 @@
     };
     controller.listeners.add(listener);
     return () => {
-      if (listener.timer)
+      if (!controller.listeners.delete(listener))
+        return;
+      if (listener.timer) {
         window.clearTimeout(listener.timer);
-      controller.listeners.delete(listener);
+        listener.timer = null;
+      }
       if (controller.listeners.size === 0)
         controller.restore();
     };
@@ -208,7 +220,9 @@
   var readRawStore = (key, opts) => {
     for (const adapter of getAdapters(opts?.adapters)) {
       try {
-        return adapter.readText(key);
+        const value = adapter.readText(key);
+        if (value !== null)
+          return value;
       } catch (error) {
         reportError(opts, error, {
           action: "read",
@@ -829,11 +843,24 @@
       return false;
     return aKeys.every((key) => a.params[key] === b.params[key]);
   };
+  var isSearchMode = (value) => value === "results" || value === "tiles" || value === "map";
+  var isStringArray = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
+  var parseSavedSearch = (item) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item))
+      return null;
+    const record = item;
+    const searchMode = record.searchMode === undefined ? "results" : record.searchMode;
+    if (!isSearchMode(searchMode) || typeof record.id !== "string" || typeof record.name !== "string" || record.tripType !== "one-way" || typeof record.originSlug !== "string" || typeof record.originLabel !== "string" || !isStringArray(record.destinationSlugs) || !isStringArray(record.destinationLabels) || typeof record.outboundDate !== "string" || typeof record.createdAt !== "string" || typeof record.updatedAt !== "string" || typeof record.params !== "object" || record.params === null || Array.isArray(record.params) || !Object.values(record.params).every((param) => typeof param === "string")) {
+      return null;
+    }
+    return record.searchMode === undefined ? { ...item, searchMode } : item;
+  };
   var parseSavedSearches = (value) => {
     if (!Array.isArray(value))
       return [];
-    return value.filter((item) => {
-      return typeof item === "object" && item !== null && typeof item.id === "string" && typeof item.name === "string" && item.tripType === "one-way" && typeof item.originSlug === "string" && typeof item.originLabel === "string" && Array.isArray(item.destinationSlugs) && Array.isArray(item.destinationLabels) && typeof item.outboundDate === "string" && typeof item.params === "object" && item.params !== null;
+    return value.flatMap((item) => {
+      const search = parseSavedSearch(item);
+      return search ? [search] : [];
     });
   };
   var SORT_LABELS = {
@@ -874,7 +901,7 @@
     if (priceMax)
       parts.push(`max price ${priceMax}`);
     if (sortBy)
-      parts.push(SORT_LABELS[sortBy] ?? `sort ${sortBy}`);
+      parts.push(Object.hasOwn(SORT_LABELS, sortBy) ? SORT_LABELS[sortBy] : `sort ${sortBy}`);
     return parts;
   };
   var DEFAULT_PANEL_LAYOUT = {

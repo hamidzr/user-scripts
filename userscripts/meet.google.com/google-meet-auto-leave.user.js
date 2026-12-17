@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/meet.google.com/google-meet-auto-leave.user.js
-// @version              1.1.2
+// @version              1.1.3
 // ==/UserScript==
 
 'use strict';
@@ -106,6 +106,9 @@
   var alerted = false;
   var monitoring = false;
   var pollTimer = null;
+  var countdownTimer = null;
+  var stabilizeTimer = null;
+  var promptOverlay = null;
   var leaveMeeting = () => {
     const btn = document.querySelector('button[aria-label="Leave call"]');
     if (btn) {
@@ -122,6 +125,7 @@
     console.log(TAG, "trigger:", reason);
     let remaining = COUNTDOWN_SECONDS;
     const overlay = document.createElement("div");
+    promptOverlay = overlay;
     overlay.id = "meet-leave-overlay";
     Object.assign(overlay.style, {
       position: "fixed",
@@ -176,19 +180,25 @@
       osc.start();
       osc.stop(ctx.currentTime + 0.3);
     } catch (_e) {}
-    const countdownTimer = setInterval(() => {
+    countdownTimer = setInterval(() => {
       remaining--;
       const el = document.getElementById("meet-leave-msg");
       if (el)
         el.textContent = `Leaving in ${remaining} second${remaining !== 1 ? "s" : ""}...`;
       if (remaining <= 0) {
-        clearInterval(countdownTimer);
+        if (countdownTimer)
+          clearInterval(countdownTimer);
+        countdownTimer = null;
+        promptOverlay = null;
         overlay.remove();
         leaveMeeting();
       }
     }, 1000);
     cancelBtn.addEventListener("click", () => {
-      clearInterval(countdownTimer);
+      if (countdownTimer)
+        clearInterval(countdownTimer);
+      countdownTimer = null;
+      promptOverlay = null;
       overlay.remove();
       console.log(TAG, "user cancelled leave");
       alerted = false;
@@ -211,7 +221,8 @@
       return;
     monitoring = true;
     console.log(TAG, `in meeting, waiting ${STABILIZE_DELAY / 1000}s before monitoring`);
-    setTimeout(() => {
+    stabilizeTimer = setTimeout(() => {
+      stabilizeTimer = null;
       console.log(TAG, "monitoring started");
       dropState = createDropState();
       stepDropDetector(dropState, readParticipantCount(document));
@@ -226,6 +237,16 @@
       clearInterval(pollTimer);
       pollTimer = null;
     }
+    if (stabilizeTimer) {
+      clearTimeout(stabilizeTimer);
+      stabilizeTimer = null;
+    }
+    if (countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+    promptOverlay?.remove();
+    promptOverlay = null;
     dropState = createDropState();
     alerted = false;
     console.log(TAG, "monitoring stopped");

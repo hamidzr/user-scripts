@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/airbnb.com/airbnb-score.user.js
-// @version              1.13.4
+// @version              1.13.6
 // ==/UserScript==
 
 'use strict';
@@ -83,10 +83,9 @@
     return style;
   };
   var simClick = (el) => {
-    el.click();
     el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-    el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    el.click();
   };
 
   // src/lib/dom-observe.ts
@@ -99,7 +98,12 @@
     let disconnectTimer = null;
     let currentTarget = opts?.root ?? null;
     let currentInit = opts?.observerInit ?? DEFAULT_INIT;
+    let pendingReady = false;
     const disconnect = () => {
+      if (pendingReady) {
+        pendingReady = false;
+        document.removeEventListener("DOMContentLoaded", onReady);
+      }
       if (timer) {
         window.clearTimeout(timer);
         timer = null;
@@ -139,10 +143,21 @@
         return;
       scheduleRun();
     });
+    const onReady = () => {
+      pendingReady = false;
+      observe();
+    };
     const observe = (target, options) => {
       const nextTarget = target ?? currentTarget ?? document.body;
-      if (!nextTarget)
+      if (!nextTarget) {
+        if (!pendingReady) {
+          pendingReady = true;
+          if (options)
+            currentInit = options;
+          document.addEventListener("DOMContentLoaded", onReady, { once: true });
+        }
         return;
+      }
       currentTarget = nextTarget;
       currentInit = options ?? currentInit;
       observer.disconnect();
@@ -166,13 +181,20 @@
     listener.lastHref = nextHref;
     if (listener.timer)
       window.clearTimeout(listener.timer);
+    const run = () => {
+      try {
+        listener.callback();
+      } catch (error) {
+        console.warn("[lib/page-lifecycle] location-change listener threw", error);
+      }
+    };
     if (listener.debounceMs <= 0) {
-      listener.callback();
+      run();
       return;
     }
     listener.timer = window.setTimeout(() => {
       listener.timer = null;
-      listener.callback();
+      run();
     }, listener.debounceMs);
   };
   var ensureController = () => {
@@ -191,6 +213,8 @@
         });
       },
       restore: () => {
+        if (window[KEY] !== controller)
+          return;
         history.pushState = pushState;
         history.replaceState = replaceState;
         window.removeEventListener("popstate", controller.onPopState);
@@ -228,9 +252,12 @@
     };
     controller.listeners.add(listener);
     return () => {
-      if (listener.timer)
+      if (!controller.listeners.delete(listener))
+        return;
+      if (listener.timer) {
         window.clearTimeout(listener.timer);
-      controller.listeners.delete(listener);
+        listener.timer = null;
+      }
       if (controller.listeners.size === 0)
         controller.restore();
     };
@@ -240,6 +267,85 @@
   var sleep = (ms) => new Promise((resolve) => {
     window.setTimeout(resolve, ms);
   });
+
+  // src/lib/store.ts
+  var SESSION_STORAGE_ADAPTER = {
+    name: "sessionStorage",
+    readText: (key) => sessionStorage.getItem(key),
+    writeText: (key, value) => {
+      sessionStorage.setItem(key, value);
+    }
+  };
+  var LOCAL_STORAGE_ADAPTER = {
+    name: "localStorage",
+    readText: (key) => {
+      return localStorage.getItem(key);
+    },
+    writeText: (key, value) => {
+      localStorage.setItem(key, value);
+    }
+  };
+  var getAdapters = (adapters) => {
+    return adapters?.length ? adapters : [LOCAL_STORAGE_ADAPTER];
+  };
+  var reportError = (opts, error, ctx) => {
+    opts?.onError?.(error, ctx);
+  };
+  var readRawStore = (key, opts) => {
+    for (const adapter of getAdapters(opts?.adapters)) {
+      try {
+        const value = adapter.readText(key);
+        if (value !== null)
+          return value;
+      } catch (error) {
+        reportError(opts, error, {
+          action: "read",
+          adapterName: adapter.name,
+          key
+        });
+      }
+    }
+    return null;
+  };
+  var readTextStore = (key, fallback, opts) => {
+    const value = readRawStore(key, opts);
+    return value === null ? fallback : value;
+  };
+  var writeTextStore = (key, value, opts) => {
+    for (const adapter of getAdapters(opts?.adapters)) {
+      try {
+        adapter.writeText(key, value);
+        return true;
+      } catch (error) {
+        reportError(opts, error, {
+          action: "write",
+          adapterName: adapter.name,
+          key
+        });
+      }
+    }
+    return false;
+  };
+  var readJsonStore = (key, fallback, opts) => {
+    const raw = readRawStore(key, opts);
+    if (raw === null)
+      return fallback;
+    try {
+      const parsed = JSON.parse(raw);
+      return opts?.parse ? opts.parse(parsed) : parsed;
+    } catch (error) {
+      reportError(opts, error, { action: "parse", key });
+      return fallback;
+    }
+  };
+  var writeJsonStore = (key, value, opts) => {
+    try {
+      return writeTextStore(key, JSON.stringify(value), opts);
+    } catch (error) {
+      reportError(opts, error, { action: "stringify", key });
+      return false;
+    }
+  };
 
   // src/airbnb.com/airbnb-search-resolver.ts
   var LOCATION_BUTTON_SELECTOR = '[data-testid="little-search-location"]';
@@ -257,11 +363,10 @@
     copy.searchParams.delete("pagination_search");
     return `${ATTEMPT_PREFIX}${copy.pathname}?${copy.searchParams.toString()}`;
   };
-  var hasAttemptedResolution = (url) => {
-    return window.sessionStorage.getItem(getAttemptKey(url)) === "1";
-  };
+  var SESSION_OPTS = { adapters: [SESSION_STORAGE_ADAPTER] };
+  var hasAttemptedResolution = (url) => readTextStore(getAttemptKey(url), "", SESSION_OPTS) === "1";
   var markAttemptedResolution = (url) => {
-    window.sessionStorage.setItem(getAttemptKey(url), "1");
+    writeTextStore(getAttemptKey(url), "1", SESSION_OPTS);
   };
   var getFirstLocationOption = () => {
     const options = Array.from(document.querySelectorAll(LOCATION_OPTION_SELECTOR));
@@ -1089,76 +1194,6 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
   var setAttrIfChanged = (el, name, value) => {
     if (el.getAttribute(name) !== value)
       el.setAttribute(name, value);
-  };
-
-  // src/lib/store.ts
-  var LOCAL_STORAGE_ADAPTER = {
-    name: "localStorage",
-    readText: (key) => {
-      return localStorage.getItem(key);
-    },
-    writeText: (key, value) => {
-      localStorage.setItem(key, value);
-    }
-  };
-  var getAdapters = (adapters) => {
-    return adapters?.length ? adapters : [LOCAL_STORAGE_ADAPTER];
-  };
-  var reportError = (opts, error, ctx) => {
-    opts?.onError?.(error, ctx);
-  };
-  var readRawStore = (key, opts) => {
-    for (const adapter of getAdapters(opts?.adapters)) {
-      try {
-        return adapter.readText(key);
-      } catch (error) {
-        reportError(opts, error, {
-          action: "read",
-          adapterName: adapter.name,
-          key
-        });
-      }
-    }
-    return null;
-  };
-  var readTextStore = (key, fallback, opts) => {
-    const value = readRawStore(key, opts);
-    return value === null ? fallback : value;
-  };
-  var writeTextStore = (key, value, opts) => {
-    for (const adapter of getAdapters(opts?.adapters)) {
-      try {
-        adapter.writeText(key, value);
-        return true;
-      } catch (error) {
-        reportError(opts, error, {
-          action: "write",
-          adapterName: adapter.name,
-          key
-        });
-      }
-    }
-    return false;
-  };
-  var readJsonStore = (key, fallback, opts) => {
-    const raw = readRawStore(key, opts);
-    if (raw === null)
-      return fallback;
-    try {
-      const parsed = JSON.parse(raw);
-      return opts?.parse ? opts.parse(parsed) : parsed;
-    } catch (error) {
-      reportError(opts, error, { action: "parse", key });
-      return fallback;
-    }
-  };
-  var writeJsonStore = (key, value, opts) => {
-    try {
-      return writeTextStore(key, JSON.stringify(value), opts);
-    } catch (error) {
-      reportError(opts, error, { action: "stringify", key });
-      return false;
-    }
   };
 
   // src/lib/text.ts

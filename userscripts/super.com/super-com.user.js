@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/super.com/super-com.user.js
-// @version              1.0.9
+// @version              1.0.11
 // ==/UserScript==
 
 'use strict';
@@ -40,7 +40,12 @@
     let disconnectTimer = null;
     let currentTarget = opts?.root ?? null;
     let currentInit = opts?.observerInit ?? DEFAULT_INIT;
+    let pendingReady = false;
     const disconnect = () => {
+      if (pendingReady) {
+        pendingReady = false;
+        document.removeEventListener("DOMContentLoaded", onReady);
+      }
       if (timer) {
         window.clearTimeout(timer);
         timer = null;
@@ -80,10 +85,21 @@
         return;
       scheduleRun();
     });
+    const onReady = () => {
+      pendingReady = false;
+      observe();
+    };
     const observe = (target, options) => {
       const nextTarget = target ?? currentTarget ?? document.body;
-      if (!nextTarget)
+      if (!nextTarget) {
+        if (!pendingReady) {
+          pendingReady = true;
+          if (options)
+            currentInit = options;
+          document.addEventListener("DOMContentLoaded", onReady, { once: true });
+        }
         return;
+      }
       currentTarget = nextTarget;
       currentInit = options ?? currentInit;
       observer.disconnect();
@@ -564,7 +580,18 @@
     ["usa", "us"],
     ["united states of america", "us"],
     ["u.a.e.", "ae"],
-    ["uae", "ae"]
+    ["uae", "ae"],
+    ["turkey", "tr"],
+    ["türkiye", "tr"],
+    ["turkiye", "tr"],
+    ["vietnam", "vn"],
+    ["viet nam", "vn"],
+    ["czech republic", "cz"],
+    ["korea", "kr"],
+    ["republic of korea", "kr"],
+    ["ivory coast", "ci"],
+    ["cape verde", "cv"],
+    ["burma", "mm"]
   ]);
   var cleanPart2 = (value) => normalizeWhitespace(value);
   var getPositiveGuestCount2 = (value) => {
@@ -595,24 +622,42 @@
       const codeName = cleanPart2(dn.of(target.toUpperCase())).toLowerCase();
       if (codeName && codeName !== target && codeName !== "unknown region")
         return target;
+      return "";
     }
     for (let i = 65;i <= 90; i += 1) {
       for (let j = 65;j <= 90; j += 1) {
         const code = String.fromCharCode(i, j);
-        if (cleanPart2(dn.of(code)).toLowerCase() === target)
+        const codeName = cleanPart2(dn.of(code)).toLowerCase();
+        if (codeName && codeName !== code.toLowerCase() && codeName !== "unknown region" && codeName === target) {
           return code.toLowerCase();
+        }
       }
     }
     return "";
+  };
+  var validDateMs = (value) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match)
+      return null;
+    const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    const ms = Date.UTC(year, month - 1, day);
+    const date = new Date(ms);
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? ms : null;
   };
   var getRedirectParams = (params) => {
     const next = new URLSearchParams(params);
     const checkin = cleanPart2(next.get("checkin_at") ?? next.get("checkin"));
     const checkout = cleanPart2(next.get("checkout_at") ?? next.get("checkout"));
     const adults = cleanPart2(next.get("num_adults") ?? next.get("guests"));
-    if (checkin)
+    const checkinMs = validDateMs(checkin);
+    if (checkinMs === null)
+      next.delete("checkin_at");
+    else
       next.set("checkin_at", checkin);
-    if (checkout)
+    const checkoutMs = validDateMs(checkout);
+    if (checkinMs === null || checkoutMs === null || checkoutMs <= checkinMs)
+      next.delete("checkout_at");
+    else
       next.set("checkout_at", checkout);
     next.set("num_adults", getPositiveGuestCount2(adults));
     if (!next.has("children"))

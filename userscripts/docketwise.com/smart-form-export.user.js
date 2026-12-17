@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/docketwise.com/smart-form-export.user.js
-// @version              1.4.3
+// @version              1.4.5
 // ==/UserScript==
 
 'use strict';
@@ -167,7 +167,12 @@
     let disconnectTimer = null;
     let currentTarget = opts?.root ?? null;
     let currentInit = opts?.observerInit ?? DEFAULT_INIT;
+    let pendingReady = false;
     const disconnect = () => {
+      if (pendingReady) {
+        pendingReady = false;
+        document.removeEventListener("DOMContentLoaded", onReady);
+      }
       if (timer) {
         window.clearTimeout(timer);
         timer = null;
@@ -207,10 +212,21 @@
         return;
       scheduleRun();
     });
+    const onReady = () => {
+      pendingReady = false;
+      observe();
+    };
     const observe = (target, options) => {
       const nextTarget = target ?? currentTarget ?? document.body;
-      if (!nextTarget)
+      if (!nextTarget) {
+        if (!pendingReady) {
+          pendingReady = true;
+          if (options)
+            currentInit = options;
+          document.addEventListener("DOMContentLoaded", onReady, { once: true });
+        }
         return;
+      }
       currentTarget = nextTarget;
       currentInit = options ?? currentInit;
       observer.disconnect();
@@ -269,7 +285,9 @@
   var readRawStore = (key, opts) => {
     for (const adapter of getAdapters(opts?.adapters)) {
       try {
-        return adapter.readText(key);
+        const value = adapter.readText(key);
+        if (value !== null)
+          return value;
       } catch (error) {
         reportError(opts, error, {
           action: "read",
@@ -321,6 +339,19 @@
   var normalizeWhitespace = (value) => (value ?? "").replace(/\s+/g, " ").trim();
 
   // src/docketwise.com/smart-form-export.helpers.ts
+  var DEFAULT_EXPORT_SETTINGS = {
+    comments: true,
+    ssn: false,
+    scope: "all"
+  };
+  var parseExportSettings = (value) => {
+    const raw = value && typeof value === "object" ? value : {};
+    return {
+      comments: typeof raw.comments === "boolean" ? raw.comments : DEFAULT_EXPORT_SETTINGS.comments,
+      ssn: typeof raw.ssn === "boolean" ? raw.ssn : DEFAULT_EXPORT_SETTINGS.ssn,
+      scope: raw.scope === "current" ? "current" : "all"
+    };
+  };
   var SSN_PLACEHOLDER = "[SSN redacted]";
   var DASHED_SSN_RE = /\b\d{3}-\d{2}-\d{4}\b/g;
   var ssnVariants = (raw) => {
@@ -608,7 +639,6 @@ ${escapeHtml(c.text)}</div>`);
     btnGroup: ".easyguide-page-title .btn-group",
     loader: ".loader-wrapper"
   };
-  var DEFAULT_OPTS = { comments: true, ssn: false, scope: "all" };
   var buildExport = (opts) => {
     const doc = prepareDocument(readDocument(opts.scope), opts);
     const section = opts.scope === "current" ? doc.sections[0]?.title : undefined;
@@ -644,7 +674,9 @@ ${escapeHtml(c.text)}</div>`);
     return createElement("label", { className: "dw-sfe-opt" }, [input, ` ${label}`]);
   };
   var buildPanel = () => {
-    const opts = readJsonStore(OPTS_KEY, DEFAULT_OPTS);
+    const opts = readJsonStore(OPTS_KEY, parseExportSettings(null), {
+      parse: parseExportSettings
+    });
     const save = () => writeJsonStore(OPTS_KEY, opts);
     const scopeSel = createElement("select", { className: "dw-sfe-scope" }, [
       createElement("option", { value: "all", textContent: "All sections" }),

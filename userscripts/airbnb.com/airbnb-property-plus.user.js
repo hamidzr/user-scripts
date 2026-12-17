@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/airbnb.com/airbnb-property-plus.user.js
-// @version              0.5.10
+// @version              0.5.12
 // ==/UserScript==
 
 'use strict';
@@ -72,7 +72,12 @@
     let disconnectTimer = null;
     let currentTarget = opts?.root ?? null;
     let currentInit = opts?.observerInit ?? DEFAULT_INIT;
+    let pendingReady = false;
     const disconnect = () => {
+      if (pendingReady) {
+        pendingReady = false;
+        document.removeEventListener("DOMContentLoaded", onReady);
+      }
       if (timer) {
         window.clearTimeout(timer);
         timer = null;
@@ -112,10 +117,21 @@
         return;
       scheduleRun();
     });
+    const onReady = () => {
+      pendingReady = false;
+      observe();
+    };
     const observe = (target, options) => {
       const nextTarget = target ?? currentTarget ?? document.body;
-      if (!nextTarget)
+      if (!nextTarget) {
+        if (!pendingReady) {
+          pendingReady = true;
+          if (options)
+            currentInit = options;
+          document.addEventListener("DOMContentLoaded", onReady, { once: true });
+        }
         return;
+      }
       currentTarget = nextTarget;
       currentInit = options ?? currentInit;
       observer.disconnect();
@@ -516,13 +532,20 @@
     listener.lastHref = nextHref;
     if (listener.timer)
       window.clearTimeout(listener.timer);
+    const run = () => {
+      try {
+        listener.callback();
+      } catch (error) {
+        console.warn("[lib/page-lifecycle] location-change listener threw", error);
+      }
+    };
     if (listener.debounceMs <= 0) {
-      listener.callback();
+      run();
       return;
     }
     listener.timer = window.setTimeout(() => {
       listener.timer = null;
-      listener.callback();
+      run();
     }, listener.debounceMs);
   };
   var ensureController = () => {
@@ -541,6 +564,8 @@
         });
       },
       restore: () => {
+        if (window[KEY] !== controller)
+          return;
         history.pushState = pushState;
         history.replaceState = replaceState;
         window.removeEventListener("popstate", controller.onPopState);
@@ -578,9 +603,12 @@
     };
     controller.listeners.add(listener);
     return () => {
-      if (listener.timer)
+      if (!controller.listeners.delete(listener))
+        return;
+      if (listener.timer) {
         window.clearTimeout(listener.timer);
-      controller.listeners.delete(listener);
+        listener.timer = null;
+      }
       if (controller.listeners.size === 0)
         controller.restore();
     };
@@ -610,7 +638,9 @@
   var readRawStore = (key, opts) => {
     for (const adapter of getAdapters(opts?.adapters)) {
       try {
-        return adapter.readText(key);
+        const value = adapter.readText(key);
+        if (value !== null)
+          return value;
       } catch (error) {
         reportError(opts, error, {
           action: "read",
@@ -1016,6 +1046,30 @@
 }
 `;
 
+  // src/airbnb.com/airbnb-property-plus.helpers.ts
+  var isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(value);
+  var parseFloatingPositions = (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return {};
+    const raw = value;
+    const out = {};
+    for (const key of ["actions", "map"]) {
+      const entry = raw[key];
+      if (!entry || typeof entry !== "object" || Array.isArray(entry))
+        continue;
+      const pos = entry;
+      if (!isFiniteNumber(pos.top) || !isFiniteNumber(pos.left))
+        continue;
+      out[key] = {
+        top: pos.top,
+        left: pos.left,
+        right: isFiniteNumber(pos.right) ? pos.right : null,
+        bottom: isFiniteNumber(pos.bottom) ? pos.bottom : null
+      };
+    }
+    return out;
+  };
+
   // src/airbnb.com/airbnb-property-plus.user.ts
   var STYLE_ID = "ab-property-plus-style";
   var QUICK_ACTIONS_ID = "ab-property-plus-actions";
@@ -1054,9 +1108,7 @@
     }
     return lines;
   };
-  var loadFloatingPositions = () => {
-    return readJsonStore(FLOATING_POS_KEY, {});
-  };
+  var loadFloatingPositions = () => readJsonStore(FLOATING_POS_KEY, {}, { parse: parseFloatingPositions });
   var saveFloatingPosition = (key, value) => {
     const next = loadFloatingPositions();
     next[key] = value;
@@ -1125,10 +1177,9 @@
       el.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
     } catch (_e) {}
     el.focus();
-    el.click();
     el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-    el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    el.click();
   };
   var findClickableByText = (pattern) => {
     const selectors = 'button, a, [role="button"]';
@@ -1153,12 +1204,12 @@
   var cachedListingSearchPath = "";
   var cachedListingSearchData = null;
   var extractJsonScriptValue = (text, key) => {
-    const pattern = new RegExp(`"${escapeRegExp(key)}":"([^"]+)"`);
+    const pattern = new RegExp(`"${escapeRegExp(key)}":"((?:[^"\\\\]|\\\\.)+)"`);
     return text.match(pattern)?.[1] ?? null;
   };
   var decodeJsonEscapes = (value) => {
     try {
-      return JSON.parse(`"${value.replace(/"/g, "\\\"")}"`);
+      return JSON.parse(`"${value}"`);
     } catch (_e) {
       return value;
     }
@@ -1191,7 +1242,7 @@
       const text = script.textContent ?? "";
       if (!text)
         continue;
-      const localityMatch = text.match(/"addressLocality":"([^"]+)"/)?.[1] ?? null;
+      const localityMatch = extractJsonScriptValue(text, "addressLocality");
       if (!localityFallback && localityMatch) {
         localityFallback = decodeJsonEscapes(localityMatch);
       }
@@ -1231,7 +1282,7 @@
         const lng = Number.parseFloat(schemaMatch[2]);
         if (!Number.isFinite(lat) || !Number.isFinite(lng))
           continue;
-        const locality = decodeJsonEscapes(text.match(/"addressLocality":"([^"]+)"/)?.[1] || "") || "Listing area";
+        const locality = decodeJsonEscapes(extractJsonScriptValue(text, "addressLocality") || "") || "Listing area";
         fallback = {
           lat,
           lng,
@@ -1244,11 +1295,14 @@
   };
   var getListingMapData = () => {
     const key = `${window.location.pathname}${window.location.search}`;
-    if (cachedListingMapPath === key)
+    if (cachedListingMapPath === key && cachedListingMapData)
       return cachedListingMapData;
+    const next = parseListingMapData();
+    if (!next)
+      return null;
     cachedListingMapPath = key;
-    cachedListingMapData = parseListingMapData();
-    return cachedListingMapData;
+    cachedListingMapData = next;
+    return next;
   };
   var cleanListingTitle = (value) => {
     return value.replace(/\s*[|,-]\s*Airbnb.*$/i, "").replace(/\s+-\s+[^-]+(?:\s+-\s+Airbnb)?$/i, "").replace(/\s+/g, " ").trim();

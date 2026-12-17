@@ -11,7 +11,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/gemini.google.com/gemini.user.js
-// @version              1.7.1
+// @version              1.7.3
 // ==/UserScript==
 
 'use strict';
@@ -82,10 +82,9 @@
     sel?.addRange(range);
   };
   var simClick = (el) => {
-    el.click();
     el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-    el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    el.click();
   };
   var bindShortcutToClick = (getTarget, opts) => {
     document.addEventListener("keydown", (event) => {
@@ -122,13 +121,20 @@
     listener.lastHref = nextHref;
     if (listener.timer)
       window.clearTimeout(listener.timer);
+    const run = () => {
+      try {
+        listener.callback();
+      } catch (error) {
+        console.warn("[lib/page-lifecycle] location-change listener threw", error);
+      }
+    };
     if (listener.debounceMs <= 0) {
-      listener.callback();
+      run();
       return;
     }
     listener.timer = window.setTimeout(() => {
       listener.timer = null;
-      listener.callback();
+      run();
     }, listener.debounceMs);
   };
   var ensureController = () => {
@@ -147,6 +153,8 @@
         });
       },
       restore: () => {
+        if (window[KEY] !== controller)
+          return;
         history.pushState = pushState;
         history.replaceState = replaceState;
         window.removeEventListener("popstate", controller.onPopState);
@@ -184,9 +192,12 @@
     };
     controller.listeners.add(listener);
     return () => {
-      if (listener.timer)
+      if (!controller.listeners.delete(listener))
+        return;
+      if (listener.timer) {
         window.clearTimeout(listener.timer);
-      controller.listeners.delete(listener);
+        listener.timer = null;
+      }
       if (controller.listeners.size === 0)
         controller.restore();
     };

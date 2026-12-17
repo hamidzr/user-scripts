@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/ebay.com/ebay-ship-max-package.user.js
-// @version              0.2.1
+// @version              0.2.3
 // ==/UserScript==
 
 'use strict';
@@ -61,7 +61,12 @@
     let disconnectTimer = null;
     let currentTarget = opts?.root ?? null;
     let currentInit = opts?.observerInit ?? DEFAULT_INIT;
+    let pendingReady = false;
     const disconnect = () => {
+      if (pendingReady) {
+        pendingReady = false;
+        document.removeEventListener("DOMContentLoaded", onReady);
+      }
       if (timer) {
         window.clearTimeout(timer);
         timer = null;
@@ -101,10 +106,21 @@
         return;
       scheduleRun();
     });
+    const onReady = () => {
+      pendingReady = false;
+      observe();
+    };
     const observe = (target, options) => {
       const nextTarget = target ?? currentTarget ?? document.body;
-      if (!nextTarget)
+      if (!nextTarget) {
+        if (!pendingReady) {
+          pendingReady = true;
+          if (options)
+            currentInit = options;
+          document.addEventListener("DOMContentLoaded", onReady, { once: true });
+        }
         return;
+      }
       currentTarget = nextTarget;
       currentInit = options ?? currentInit;
       observer.disconnect();
@@ -185,16 +201,16 @@
     parsed.packageSpecification = toPackageSpec(size, parsed.packageSpecification);
     return JSON.stringify(parsed);
   };
+  var splitWeight = (oz) => {
+    const total = Math.round(oz * 100) / 100;
+    const lb = Math.floor(total / 16);
+    return { lb, oz: Math.round((total - lb * 16) * 100) / 100 };
+  };
   var formatWeight = (oz) => {
-    const lb = Math.floor(oz / 16);
-    const rest = Math.round((oz - lb * 16) * 100) / 100;
+    const { lb, oz: rest } = splitWeight(oz);
     if (!lb)
       return `${rest} oz`;
     return rest ? `${lb} lb ${rest} oz` : `${lb} lb`;
-  };
-  var splitWeight = (oz) => {
-    const lb = Math.floor(oz / 16);
-    return { lb, oz: Math.round((oz - lb * 16) * 100) / 100 };
   };
   var nextProbes = (lo, hi, step, growing, width) => {
     const raw = growing ? Array.from({ length: width }, (_, i) => lo + step * 2 ** i) : Array.from({ length: width }, (_, i) => lo + Math.ceil((hi - lo) * (i + 1) / (width + 1)));
