@@ -11,7 +11,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-hotel-links.user.js
-// @version              0.1.12
+// @version              0.1.14
 // ==/UserScript==
 
 'use strict';
@@ -181,7 +181,12 @@
     const normalizedPart = normalizeLocationPart(part);
     if (!normalizedAddress || !normalizedPart)
       return false;
-    return normalizedAddress.split(",").map((segment) => segment.trim()).some((segment) => segment === normalizedPart || segment.endsWith(` ${normalizedPart}`));
+    return normalizedAddress.split(",").map((segment) => segment.trim()).some((segment) => {
+      if (segment === normalizedPart)
+        return true;
+      const rest = segment.startsWith(`${normalizedPart} `) ? segment.slice(normalizedPart.length) : segment.endsWith(` ${normalizedPart}`) ? segment.slice(0, -normalizedPart.length) : null;
+      return rest !== null && /^[\d\s-]+$/.test(rest);
+    });
   };
   var getBestLocationText = (ctx) => {
     const locationParts = [];
@@ -194,7 +199,7 @@
         return;
       locationParts.push(cleaned);
     });
-    return locationParts.join(", ");
+    return uniqueParts(locationParts).join(", ");
   };
   var getPrimarySearchText = (ctx) => {
     return joinParts([ctx.propertyName, getPreferredSearchLocationText(ctx)], ", ");
@@ -204,7 +209,11 @@
   };
   var getGoogleMapsText = (ctx) => {
     if (Number.isFinite(ctx.lat) && Number.isFinite(ctx.lng)) {
-      return `${ctx.lat},${ctx.lng}`;
+      const propertyName = cleanPart(ctx.propertyName);
+      if (!propertyName)
+        return `${ctx.lat},${ctx.lng}`;
+      const location2 = getBestLocationText(ctx);
+      return joinParts([propertyName, location2], ", ") || `${ctx.lat},${ctx.lng}`;
     }
     return getPrimarySearchText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
   };
@@ -282,7 +291,12 @@
       ...encodeFieldBytes(1, encodeFieldBytes(3, [])),
       ...encodeFieldBytes(2, stayConfig)
     ];
-    return encodeBase64Url([...encodeFieldVarint(1, 1), ...encodeFieldBytes(3, payload)]);
+    const occupants = Number.isFinite(ctx.guests) && (ctx.guests ?? 0) > 0 ? Array.from({ length: getPositiveGuestCount(ctx.guests) }, () => encodeFieldBytes(1, encodeFieldVarint(1, 3))).flat() : [];
+    return encodeBase64Url([
+      ...encodeFieldVarint(1, 1),
+      ...occupants.length ? encodeFieldBytes(2, occupants) : [],
+      ...encodeFieldBytes(3, payload)
+    ]);
   };
   var buildGoogleTravelUrl = (ctx) => {
     const query = getPrimarySearchText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
@@ -302,11 +316,13 @@
     if (/\b(hostel|hotel|resort|apartment|apartments|villa|inn|lodge|suite|suites)\b/i.test(base)) {
       return base;
     }
+    if (ctx.source === "airbnb")
+      return base;
     const hint = ctx.source === "hostelworld" ? "hostel" : "hotel";
     return `${base} ${hint}`.trim();
   };
   var getPositiveGuestCount = (guests) => {
-    return Number.isFinite(guests) && (guests ?? 0) > 0 ? Math.max(1, Math.floor(guests)) : 1;
+    return Number.isFinite(guests) && (guests ?? 0) > 0 ? Math.max(1, Math.floor(guests)) : 2;
   };
   var buildSuperSearchUrl = (ctx) => {
     const destination = getDestinationSearchText(ctx) || getFallbackDestination(ctx);
@@ -387,6 +403,49 @@
     const params = new URLSearchParams({ q: `site:tripadvisor.com ${text}`, btnI: "1" });
     return `https://www.google.com/search?${params.toString()}`;
   };
+  var getAreaSearchText = (ctx) => {
+    return getFallbackDestination(ctx) || cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
+  };
+  var slugifyAirbnbDestination = (destination) => {
+    const slug = destination.split(",").map((part) => part.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-")).filter(Boolean).join("--");
+    return slug || "search";
+  };
+  var buildHostelworldSearchUrl = (ctx) => {
+    const destination = getAreaSearchText(ctx);
+    if (!destination)
+      return null;
+    const params = new URLSearchParams({
+      search_keywords: destination,
+      guests: String(getPositiveGuestCount(ctx.guests))
+    });
+    if (getStayDateRange(ctx)) {
+      params.set("from", ctx.checkin);
+      params.set("to", ctx.checkout);
+    }
+    return `https://www.hostelworld.com/hostels/?${params.toString()}`;
+  };
+  var AIRBNB_BOX_DEG = 0.02;
+  var buildAirbnbAreaUrl = (ctx) => {
+    const destination = getAreaSearchText(ctx);
+    if (!destination)
+      return null;
+    const params = new URLSearchParams({ query: destination });
+    if (getStayDateRange(ctx)) {
+      params.set("check_in", ctx.checkin);
+      params.set("check_out", ctx.checkout);
+    }
+    params.set("adults", String(getPositiveGuestCount(ctx.guests)));
+    if (Number.isFinite(ctx.lat) && Number.isFinite(ctx.lng) && !ctx.isApproximateLocation) {
+      const lat = ctx.lat;
+      const lng = ctx.lng;
+      params.set("search_by_map", "true");
+      params.set("ne_lat", (lat + AIRBNB_BOX_DEG).toFixed(6));
+      params.set("ne_lng", (lng + AIRBNB_BOX_DEG).toFixed(6));
+      params.set("sw_lat", (lat - AIRBNB_BOX_DEG).toFixed(6));
+      params.set("sw_lng", (lng - AIRBNB_BOX_DEG).toFixed(6));
+    }
+    return `https://www.airbnb.com/s/${slugifyAirbnbDestination(destination)}/homes?${params.toString()}`;
+  };
   var buildHotelSearchLinks = (ctx) => {
     const primary = getPrimarySearchText(ctx) || getDestinationSearchText(ctx);
     const maps = getGoogleMapsText(ctx);
@@ -396,6 +455,26 @@
     const encodedPrimary = encodeURIComponent(primary);
     const encodedMaps = encodeURIComponent(maps);
     const propertyLabel = cleanPart(ctx.propertyName) || cleanPart(ctx.city) || "property";
+    const areaLabel = getAreaSearchText(ctx);
+    const hostelworld = buildHostelworldSearchUrl(ctx);
+    const airbnb = buildAirbnbAreaUrl(ctx);
+    const areaLinks = [];
+    if (hostelworld) {
+      areaLinks.push({
+        service: "hostelworld",
+        label: "Hostelworld",
+        href: hostelworld,
+        title: `Hostels in ${areaLabel} on Hostelworld`
+      });
+    }
+    if (airbnb) {
+      areaLinks.push({
+        service: "airbnb",
+        label: "Airbnb",
+        href: airbnb,
+        title: `Airbnb stays near ${propertyLabel}`
+      });
+    }
     return [
       {
         service: "hotel-launcher",
@@ -444,11 +523,70 @@
         label: "Super",
         href: buildSuperSearchUrl(ctx),
         title: `Search Super.com: ${propertyLabel}`
-      }
+      },
+      ...areaLinks
     ];
   };
 
+  // src/lib/link-icons.ts
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var svgEl = (tag, attrs) => {
+    const el = document.createElementNS(SVG_NS, tag);
+    Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, value));
+    return el;
+  };
+  var GLYPHS = {
+    apps: "M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z",
+    bed: "M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z",
+    flight: "M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z",
+    pin: "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z",
+    search: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
+  };
+  var createLinkIcon = (spec, opts = {}) => {
+    const size = String(opts.size ?? 14);
+    const svg = svgEl("svg", {
+      viewBox: "0 0 24 24",
+      width: size,
+      height: size,
+      "aria-hidden": "true",
+      focusable: "false",
+      style: "flex: none; display: block;"
+    });
+    if (spec.kind === "glyph") {
+      svg.appendChild(svgEl("path", { d: spec.path, fill: opts.mono ? "currentColor" : spec.color }));
+      return svg;
+    }
+    const rect = opts.mono ? { fill: "none", stroke: "currentColor", "stroke-width": "2" } : { fill: spec.color };
+    svg.appendChild(svgEl("rect", { x: "1", y: "1", width: "22", height: "22", rx: "6", ...rect }));
+    const text = svgEl("text", {
+      x: "12",
+      y: "12",
+      "text-anchor": "middle",
+      "dominant-baseline": "central",
+      "font-family": "Arial, Helvetica, sans-serif",
+      "font-size": spec.letter.length > 1 ? "11" : "15",
+      "font-weight": "700",
+      fill: opts.mono ? "currentColor" : spec.letterColor ?? "#fff"
+    });
+    text.textContent = spec.letter;
+    svg.appendChild(text);
+    return svg;
+  };
+
   // src/lib/hotel-search-ui.ts
+  var HOTEL_LINK_ICONS = {
+    "hotel-launcher": { kind: "glyph", color: "#c46a2f", path: GLYPHS.apps },
+    google: { kind: "glyph", color: "#4285f4", path: GLYPHS.search },
+    "google-travel": { kind: "glyph", color: "#1a73e8", path: GLYPHS.bed },
+    "google-maps": { kind: "glyph", color: "#ea4335", path: GLYPHS.pin },
+    booking: { kind: "badge", color: "#003580", letter: "B" },
+    expedia: { kind: "badge", color: "#ffc72c", letter: "E", letterColor: "#191e3b" },
+    tripadvisor: { kind: "badge", color: "#00aa6c", letter: "T" },
+    super: { kind: "badge", color: "#1f6fff", letter: "S" },
+    hostelworld: { kind: "badge", color: "#f25621", letter: "H" },
+    airbnb: { kind: "badge", color: "#ff385c", letter: "A" }
+  };
+  var createHotelLinkIcon = (service, opts) => createLinkIcon(HOTEL_LINK_ICONS[service], opts);
   var buildHotelSearchBarCss = (barSelector, opts = {}) => {
     const border = opts.border ?? "1px solid rgba(26, 26, 26, 0.14)";
     const boxShadow = opts.boxShadow ? `box-shadow: ${opts.boxShadow};` : "";
@@ -459,7 +597,7 @@
     const hoverBackground = opts.hoverBackground ?? "#f3f8ff";
     const hoverBorder = opts.hoverBorder ?? "#006ce4";
     const hoverColor = opts.hoverColor ?? "#006ce4";
-    const linkGap = opts.linkGap ?? "0";
+    const linkGap = opts.linkGap ?? "6px";
     const marginTop = opts.marginTop ?? "12px";
     const minHeight = opts.minHeight ?? "34px";
     const padding = opts.padding ?? "0 12px";
@@ -501,7 +639,56 @@
 `;
   };
   var buildSignature = (links, getLinkText) => {
-    return links.map((link) => `${getLinkText(link)}:${link.href}`).join("|");
+    return links.map((link) => `${link.service}:${getLinkText(link)}:${link.title}:${link.href}`).join("|");
+  };
+  var setCompact = (bar, on) => {
+    bar.dataset.compact = String(on);
+    bar.querySelectorAll(":scope > a").forEach((a) => {
+      const label = a.querySelector(":scope > span");
+      if (label)
+        label.style.display = on ? "none" : "";
+      if (on)
+        a.setAttribute("aria-label", a.dataset.hsbLabel ?? "");
+      else
+        a.removeAttribute("aria-label");
+    });
+  };
+  var getLinks = (bar) => Array.from(bar.querySelectorAll(":scope > a"));
+  var isWrapping = (bar) => {
+    const links = getLinks(bar);
+    if (links.length < 2 || !bar.clientWidth)
+      return false;
+    if (!getComputedStyle(bar).flexDirection.startsWith("row"))
+      return false;
+    return links[links.length - 1].offsetTop > links[0].offsetTop + 2;
+  };
+  var getFullWidth = (bar) => {
+    const links = getLinks(bar);
+    const gap = Number.parseFloat(getComputedStyle(bar).columnGap) || 0;
+    return links.reduce((sum, a) => sum + a.offsetWidth, 0) + gap * (links.length - 1);
+  };
+  var observedBars = new WeakSet;
+  var fitBar = (bar) => {
+    const mode = bar.dataset.compactMode;
+    if (mode === "true") {
+      setCompact(bar, true);
+      return;
+    }
+    if (mode !== "auto")
+      return;
+    if (!observedBars.has(bar) && typeof ResizeObserver !== "undefined") {
+      observedBars.add(bar);
+      new ResizeObserver(() => fitBar(bar)).observe(bar);
+    }
+    if (bar.dataset.compact === "true") {
+      if (bar.clientWidth < Number(bar.dataset.fullWidth ?? Infinity))
+        return;
+      setCompact(bar, false);
+    }
+    if (isWrapping(bar)) {
+      bar.dataset.fullWidth = String(Math.ceil(getFullWidth(bar)));
+      setCompact(bar, true);
+    }
   };
   var renderHotelSearchBar = (opts) => {
     const existing = document.getElementById(opts.barId);
@@ -523,7 +710,8 @@
         bar.setAttribute(key, value);
       });
     }
-    const signature = buildSignature(opts.links, getLinkText);
+    const mode = `${opts.icons ?? "color"}:${opts.compact ?? "auto"}`;
+    const signature = `${mode}|${buildSignature(opts.links, getLinkText)}`;
     const expectedParent = placement === "append" ? opts.anchor : opts.anchor.parentElement;
     const isMounted = placement === "append" ? bar.parentElement === opts.anchor : bar.previousElementSibling === opts.anchor && bar.parentElement === expectedParent;
     if (bar.dataset.signature === signature && isMounted) {
@@ -531,25 +719,30 @@
     }
     bar.textContent = "";
     bar.dataset.signature = signature;
+    const icons = opts.icons ?? "color";
     opts.links.forEach((link) => {
       const a = document.createElement("a");
       a.href = link.href;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
       a.title = link.title;
+      a.dataset.hsbLabel = getLinkText(link);
       const linkClassName = opts.getLinkClassName?.(link);
       if (linkClassName)
         a.className = linkClassName;
-      if (opts.renderLinkContent) {
-        opts.renderLinkContent(link, a);
-      } else {
-        a.textContent = getLinkText(link);
-      }
+      if (icons)
+        a.appendChild(createHotelLinkIcon(link.service, { mono: icons === "mono" }));
+      const label = document.createElement("span");
+      label.textContent = getLinkText(link);
+      a.appendChild(label);
       bar.appendChild(a);
     });
+    bar.dataset.compactMode = String(icons ? opts.compact ?? "auto" : false);
+    setCompact(bar, false);
     if (placement === "append") {
       if (bar.parentElement !== opts.anchor)
         opts.anchor.appendChild(bar);
+      fitBar(bar);
       return bar;
     }
     if (!opts.anchor.parentElement) {
@@ -559,6 +752,7 @@
     if (bar.previousElementSibling !== opts.anchor || bar.parentElement !== opts.anchor.parentElement) {
       opts.anchor.parentElement.insertBefore(bar, opts.anchor.nextSibling);
     }
+    fitBar(bar);
     return bar;
   };
 
@@ -582,8 +776,12 @@
   var cleanBookingHotelName = (value) => {
     return stripTrailingParens(normalizeWhitespace(value).replace(/\s+Deals$/i, "").trim());
   };
+  var stripTitleSuffix = (value) => {
+    const cut = value.lastIndexOf(",") + 1;
+    return `${value.slice(0, cut)}${value.slice(cut).replace(/\s+[–—|-]\s+.*$/u, "")}`.trim();
+  };
   var getBookingMetaTitleParts = (value, knownName = "") => {
-    const text = stripTrailingParens(normalizeWhitespace(value));
+    const text = stripTrailingParens(stripTitleSuffix(stripTrailingParens(normalizeWhitespace(value))));
     const name = normalizeWhitespace(knownName);
     const split = (part) => part.split(",").map((item) => normalizeWhitespace(item));
     const parts = name && text.startsWith(`${name},`) ? [name, ...split(text.slice(name.length + 1))] : split(text);
@@ -611,21 +809,45 @@
     const addressLike = texts.find((text) => text.includes(",") && /\d/.test(text));
     return addressLike ? cleanBookingBookAddress(addressLike, name) : "";
   };
+  var UK_POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/;
+  var looksLikeAdminArea = (value) => {
+    return /\b(province|state|region|county|district|prefecture|department|territory|parish)\b/i.test(value) || /^[A-Z]{2,3}$/.test(value.trim());
+  };
+  var cleanAddressSegment = (value) => {
+    const segment = normalizeWhitespace(value);
+    if (UK_POSTCODE.test(segment)) {
+      return { text: normalizeWhitespace(segment.replace(UK_POSTCODE, "")), admin: false };
+    }
+    const trailing = /^(.*\D)\s+\d{4,6}(?:-\d{4})?$/.exec(segment);
+    if (trailing)
+      return { text: normalizeWhitespace(trailing[1] ?? ""), admin: true };
+    const text = segment.replace(/^\d+[a-z]?\s+/i, "").replace(/\s+\d{3,}.*$/, "").trim();
+    return { text, admin: false };
+  };
   var getBookingAddressLocation = (value) => {
     const parts = normalizeWhitespace(value).split(",").map((part) => normalizeWhitespace(part)).filter(Boolean);
     if (parts.length < 2)
       return { city: "", country: "" };
-    const city = (parts[parts.length - 2] ?? "").replace(/^\d+[a-z]?\s+/i, "").replace(/\s+\d{3,}.*$/, "").trim();
+    const cleaned = parts.slice(0, -1).map(cleanAddressSegment).filter((part) => part.text && !/^\d+$/.test(part.text));
+    const city = [...cleaned].reverse().find((part) => !part.admin && !looksLikeAdminArea(part.text))?.text ?? cleaned[cleaned.length - 1]?.text ?? "";
     return { city, country: parts[parts.length - 1] ?? "" };
   };
   var countBookingRoomAdults = (value) => {
     return (value ?? "").split(",").filter((token) => token.trim().toUpperCase() === "A").length;
   };
+  var countBookingSearchAdults = (params) => {
+    let total = 0;
+    params.forEach((value, key) => {
+      if (/^room\d+$/.test(key))
+        total += countBookingRoomAdults(value);
+    });
+    return total;
+  };
   var getBookingStayParams = (href) => {
     try {
       const params = new URL(href, "https://www.booking.com").searchParams;
       const guests = Number.parseInt(params.get("group_adults") ?? "", 10);
-      const roomAdults = countBookingRoomAdults(params.get("room1"));
+      const roomAdults = countBookingSearchAdults(params);
       const stay = {};
       const checkin = params.get("checkin");
       const checkout = params.get("checkout");
@@ -725,13 +947,13 @@
     const urlParams = new URLSearchParams(window.location.search);
     const selection = getSelectionStayParams();
     const adults = Number.parseInt(urlParams.get("group_adults") ?? "", 10);
-    const roomAdults = countBookingRoomAdults(urlParams.get("room1"));
+    const roomAdults = countBookingSearchAdults(urlParams);
     const guests = Number.isFinite(adults) && adults > 0 ? adults : selection.guests ?? roomAdults;
     return {
       source: "booking",
       propertyName,
-      city: (metaIsUsable ? metaParts.city : "") || jsonLd.city || addressLocation.city || "",
-      country: (metaIsUsable ? metaParts.country : "") || jsonLd.country || addressLocation.country || undefined,
+      city: addressLocation.city || jsonLd.city || (metaIsUsable ? metaParts.city : "") || "",
+      country: addressLocation.country || jsonLd.country || (metaIsUsable ? metaParts.country : "") || undefined,
       address,
       checkin: urlParams.get("checkin") ?? selection.checkin ?? undefined,
       checkout: urlParams.get("checkout") ?? selection.checkout ?? undefined,
@@ -770,13 +992,19 @@
     const bar = document.getElementById(BAR_ID);
     return Boolean(bar && bar.parentElement === getHeaderAnchor());
   };
+  var lastSignature = "";
+  var getSignature = () => `${location.href}|${document.title}`;
+  var ensureSearchBarOnce = () => {
+    lastSignature = getSignature();
+    return ensureSearchBar();
+  };
   var main = () => {
-    ensureSearchBar();
-    const observer = observeDomChanges(ensureSearchBar, {
+    ensureSearchBarOnce();
+    const observer = observeDomChanges(ensureSearchBarOnce, {
       root: document.body,
       debounceMs: 0,
       disconnectAfterMs: 60000,
-      shouldRun: () => !isBarMounted()
+      shouldRun: () => !isBarMounted() || getSignature() !== lastSignature
     });
     observer.observe(document.body, { childList: true, subtree: true });
   };

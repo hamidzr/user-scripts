@@ -1,6 +1,6 @@
 # Google Userscripts
 
-Shortcuts for Google Travel, Flights, Maps and Search: booking links on hotel pages, destination weather, saving places to a Roamline trip, and lucky redirects.
+Shortcuts for Google Travel, Flights, Maps and Search: hotel cross-links, destination weather, saving places to Roamline trips, and lucky redirects.
 
 ## Google Travel Links
 
@@ -13,6 +13,18 @@ Adds quick search links to the header of a hotel page on `google.com/travel/*`.
 - shows nothing if the hotel name or location cannot be read
 
 ![Google Travel Links screenshot](./demo/google-travel-booking-super-links.jpg)
+
+## Google Maps Hotel Links
+
+Adds a row of icon link pills to Google Maps place panels for hotels and other lodgings.
+
+- appears under the place name and rating when the category reads as lodging, and stays out of the way elsewhere
+- links to the same hotel on Hotel Launcher, Google, Google Travel, Booking.com, Expedia, TripAdvisor, Super.com, Hostelworld, and Airbnb, leaving out Google Maps itself
+- builds each link from the place name, address, coordinates, and stay details in the Maps URL
+- carries over check-in, check-out, and guest count when the URL has them
+- collapses to icons only when the row would wrap, restoring labels when it fits again
+- updates when you switch places without a page reload
+- shows nothing if the place name cannot be read
 
 ## Google Flights Roamline Climate
 
@@ -47,5 +59,6 @@ Skips the results page for "Feeling Lucky" style searches.
 ## Limitations
 
 - Google Travel Links only works on individual hotel pages, not on search result lists
+- Google Maps Hotel Links only appears on place panels whose category reads as lodging
 - the Roamline scripts need roamline.lbyte.app to be reachable, and Add to Roamline needs a free Roamline account
 - all of them depend on Google's page markup, which can change
