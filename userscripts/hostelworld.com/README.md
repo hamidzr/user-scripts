@@ -1,8 +1,10 @@
-# Hostelworld Enhancer
+# Hostelworld Userscripts
 
-Ranks Hostelworld results by rating and review count, and adds a review search panel to property pages so review text is easier to search and compare.
+Two userscripts for Hostelworld: rank results by rating and review count with a review search panel, and turn keyword search links into dated results.
 
-## What it does
+## Hostelworld Enhancer
+
+Ranks results by rating and review count, and adds a review search panel to property pages so review text is easier to search and compare.
 
 - adds a score pill next to each rating on search and city pages that combines the rating with the number of reviews, so a 9.9 from 141 reviews does not outrank a 9.7 from 15,000
 - shows the score on Hostelworld's own 1-10 scale (a 95% lower bound on the rating given its review count) and colors it relative to the other results on the page; hover for the rating, review count, and page rank
@@ -18,6 +20,15 @@ Ranks Hostelworld results by rating and review count, and adds a review search p
 - opens the panel and loads reviews automatically when the URL includes `display=reviews`
 - adds quick search links for Hotel Launcher, Google, Travel, Maps, Booking, Expedia, Super, and TripAdvisor
 - passes `from`, `to`, and `guests` URL parameters from the page into the quick search links
+
+## Hostelworld Search Resolver
+
+Turns a keyword search link (`search_keywords`) into a resolved Hostelworld results page that keeps your dates and guests. Hostelworld's old keyword route ignores both the keyword and the dates.
+
+- reads the keyword, dates, and guests from the link, as Hotel Launcher and the quick search links send them
+- looks the keyword up with Hostelworld's own search suggestions and opens the matching city or property results
+- tries once per URL, so a failed lookup never loops
+- also marks itself as installed on the Hotel Launcher page
 
 ## Limitations
 

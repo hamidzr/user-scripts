@@ -14,7 +14,7 @@ Makes Super.com hotel search easier to read by showing total stay prices instead
 
 ![Search buttons under the hotel address on a detail page](./demo/super-detail-links.jpg)
 
-Runs on `super.com/home/travel*` and `super.com/travel/*`.
+Runs on `super.com/home/travel*` and `super.com/travel/*`. The script also marks itself as installed on the Hotel Launcher page.
 
 ## Limitations
 

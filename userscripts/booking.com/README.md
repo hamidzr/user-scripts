@@ -1,6 +1,6 @@
 # Booking.com Userscripts
 
-Two userscripts for Booking.com: a review-aware score on each search result, and links to cross-check a hotel on Google, TripAdvisor, and Super.com.
+Three userscripts for Booking.com: review-aware scores on search results, links to cross-check a hotel elsewhere, and free-text searches that keep dates.
 
 ## Booking Listing Score
 
@@ -30,6 +30,17 @@ Adds a row of search links under the property header on Booking.com hotel pages,
 ![Booking Hotel Links bar under the property header](./demo/booking-hotel-links-bar.jpg)
 
 Runs on `booking.com/hotel/*` and on the checkout pages at `secure.booking.com/book.html` and `www.booking.com/book.html`.
+
+## Booking Search Resolver
+
+Turns a free-text Booking.com search link into a real destination search, so the results keep your dates and guests.
+
+- runs when a search results page opens with a typed place or hotel name (`ss`) but no destination id, as Hotel Launcher and other search links do
+- looks the text up with Booking's own destination autocomplete and reloads the page with the matching destination
+- tries once per URL, so a bad match never loops, and does nothing when Booking already shows results
+- also marks itself as installed on the Hotel Launcher page
+
+Runs on Booking.com search results pages.
 
 ## Limitations
 

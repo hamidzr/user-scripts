@@ -7,14 +7,38 @@
 // @license              MIT
 // @match                https://www.super.com/home/travel*
 // @match                https://www.super.com/travel/*
+// @match                https://utils.lbyte.app/hotel-launcher/*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/super.com/super-com.user.js
-// @version              1.0.13
+// @version              1.0.14
 // ==/UserScript==
 
 'use strict';
 (() => {
+
+  // src/lib/addon-presence.ts
+  var LAUNCHER_HOST = "utils.lbyte.app";
+  var LAUNCHER_PATH = "/hotel-launcher/";
+  var ADDONS_ATTR = "data-lb-addons";
+  var CHANGED_EVENT = "lb-addons-changed";
+  var isHotelLauncherPage = (loc) => loc.hostname === LAUNCHER_HOST && loc.pathname.startsWith(LAUNCHER_PATH);
+  var announceAddon = (id, doc = document) => {
+    const root = doc.documentElement;
+    const current = root.getAttribute(ADDONS_ATTR) ?? "";
+    const tokens = current.split(/\s+/).filter(Boolean);
+    if (!tokens.includes(id)) {
+      tokens.push(id);
+      root.setAttribute(ADDONS_ATTR, tokens.join(" "));
+    }
+    doc.dispatchEvent(new Event(CHANGED_EVENT));
+  };
+  var announceOnHotelLauncher = (id, loc = location, doc = document) => {
+    if (!isHotelLauncherPage(loc))
+      return false;
+    announceAddon(id, doc);
+    return true;
+  };
 
   // src/lib/dom.ts
   var injectCSS = (id, css) => {
@@ -1106,26 +1130,28 @@
         location.replace(path);
     });
   };
-  var _fetch = window.fetch.bind(window);
-  window.fetch = async function(...args) {
-    const res = await _fetch(...args);
-    const url = typeof args[0] === "string" ? args[0] : args[0]?.url ?? "";
-    if (url.includes("/recommender/") && url.includes("/mapview")) {
-      res.clone().json().then(parseMapviewResponse).catch(() => {});
-    }
-    return res;
-  };
-  var _open = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function(method, url, ...rest) {
-    const urlStr = String(url);
-    if (urlStr.includes("/recommender/") && urlStr.includes("/mapview")) {
-      this.addEventListener("load", () => {
-        try {
-          parseMapviewResponse(JSON.parse(this.responseText));
-        } catch (_e) {}
-      });
-    }
-    return _open.apply(this, [method, url, ...rest]);
+  var installInterceptors = () => {
+    const _fetch = window.fetch.bind(window);
+    window.fetch = async function(...args) {
+      const res = await _fetch(...args);
+      const url = typeof args[0] === "string" ? args[0] : args[0]?.url ?? "";
+      if (url.includes("/recommender/") && url.includes("/mapview")) {
+        res.clone().json().then(parseMapviewResponse).catch(() => {});
+      }
+      return res;
+    };
+    const _open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+      const urlStr = String(url);
+      if (urlStr.includes("/recommender/") && urlStr.includes("/mapview")) {
+        this.addEventListener("load", () => {
+          try {
+            parseMapviewResponse(JSON.parse(this.responseText));
+          } catch (_e) {}
+        });
+      }
+      return _open.apply(this, [method, url, ...rest]);
+    };
   };
   var parseMapviewResponse = (data) => {
     const results = !Array.isArray(data) ? data?.query_results ?? [] : data;
@@ -1157,11 +1183,6 @@
     superObserver.observe(document.body, { childList: true, subtree: true });
     runEnhancements();
   };
-  maybeResolveSuperLookup();
-  runWhenReady(() => {
-    maybeResolveSuperLookup();
-    startObserver();
-  });
   var mapFetched = false;
   var maybeInjectMapButton = () => {
     if (mapFetched)
@@ -1309,4 +1330,15 @@
       placement: "after"
     });
   };
+  var main = () => {
+    if (announceOnHotelLauncher("super-com-enhancer"))
+      return;
+    installInterceptors();
+    maybeResolveSuperLookup();
+    runWhenReady(() => {
+      maybeResolveSuperLookup();
+      startObserver();
+    });
+  };
+  main();
 })();

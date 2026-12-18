@@ -174,7 +174,7 @@
     {
       "site": "booking.com",
       "title": "Booking.com Userscripts",
-      "summary": "Two userscripts for Booking.com: a review-aware score on each search result, and links to cross-check a hotel on Google, TripAdvisor, and Super.com.",
+      "summary": "Three userscripts for Booking.com: review-aware scores on search results, links to cross-check a hotel elsewhere, and free-text searches that keep dates.",
       "pageUrl": "https://latentbyte.com/products/booking-userscripts",
       "scripts": [
         {
@@ -196,6 +196,16 @@
             "https://www.booking.com/searchresults*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-score.user.js"
+        },
+        {
+          "name": "Booking Search Resolver",
+          "description": "Resolve free-text Booking.com search links (ss without dest_id) to a destination so they keep their dates and find the property",
+          "version": "0.1.1",
+          "matches": [
+            "https://www.booking.com/searchresults*",
+            "https://utils.lbyte.app/hotel-launcher/*"
+          ],
+          "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-search-resolver.user.js"
         }
       ]
     },
@@ -381,7 +391,7 @@
         {
           "name": "Add to Roamline",
           "description": "Send a place open in Google Maps to a Roamline trip or route.",
-          "version": "1.0.1797425122",
+          "version": "1.0.1797577173",
           "matches": [
             "https://www.google.com/maps/*",
             "https://google.com/maps/*"
@@ -430,9 +440,19 @@
     {
       "site": "hostelworld.com",
       "title": "Hostelworld Userscripts",
-      "summary": "Ranks Hostelworld results by rating and review count, and adds a review search panel to property pages so review text is easier to search and compare.",
+      "summary": "Two userscripts for Hostelworld: rank results by rating and review count with a review search panel, and turn keyword search links into dated results.",
       "pageUrl": "https://latentbyte.com/products/hostelworld-userscripts",
       "scripts": [
+        {
+          "name": "Hostelworld Search Resolver",
+          "description": "Turn a search_keywords handoff (hotel launcher, quick links) into a resolved Hostelworld results page that keeps the dates and guests",
+          "version": "0.2.1",
+          "matches": [
+            "https://www.hostelworld.com/*",
+            "https://utils.lbyte.app/hotel-launcher/*"
+          ],
+          "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld-search-resolver.user.js"
+        },
         {
           "name": "Hostelworld Enhancer",
           "description": "Review-aware listing scores with score/value sorting and a min-reviews filter, review search panel with live regex filter + quick search buttons",
@@ -566,10 +586,11 @@
         {
           "name": "Super.com Enhancer",
           "description": "Map pins show total price, list cards bold total, hotel detail adds search buttons",
-          "version": "1.0.13",
+          "version": "1.0.14",
           "matches": [
             "https://www.super.com/home/travel*",
-            "https://www.super.com/travel/*"
+            "https://www.super.com/travel/*",
+            "https://utils.lbyte.app/hotel-launcher/*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/super.com/super-com.user.js"
         }
