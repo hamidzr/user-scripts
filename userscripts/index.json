@@ -10,7 +10,7 @@
         {
           "name": "Airbnb Property Plus",
           "description": "Adds quick actions, message templates, and pricing helpers on Airbnb listing pages",
-          "version": "0.5.14",
+          "version": "0.5.15",
           "matches": [
             "https://www.airbnb.com/*"
           ],
@@ -180,7 +180,7 @@
         {
           "name": "Booking Hotel Links",
           "description": "Adds external hotel search links on Booking.com property and checkout pages",
-          "version": "0.1.14",
+          "version": "0.1.15",
           "matches": [
             "https://www.booking.com/hotel/*",
             "https://www.booking.com/book.html*",
@@ -330,7 +330,7 @@
         {
           "name": "Expedia Hotel Links",
           "description": "Adds cross-site hotel links under the hotel name on Expedia property pages",
-          "version": "1.0.0",
+          "version": "1.0.1",
           "matches": [
             "https://www.expedia.com/*.Hotel-Information*"
           ],
@@ -347,7 +347,7 @@
         {
           "name": "Gemini Auto-focus",
           "description": "Focus the editor, default to the 4 Neon model with Medium thinking on each chat load, and map Ctrl+N / Ctrl+F to Gemini actions",
-          "version": "1.7.3",
+          "version": "1.8.0",
           "matches": [
             "https://gemini.google.com/*"
           ],
@@ -391,7 +391,7 @@
         {
           "name": "Add to Roamline",
           "description": "Send a place open in Google Maps to a Roamline trip or route.",
-          "version": "1.0.1797577173",
+          "version": "1.0.1797607106",
           "matches": [
             "https://www.google.com/maps/*",
             "https://google.com/maps/*"
@@ -420,7 +420,7 @@
         {
           "name": "Google Maps Hotel Links",
           "description": "Adds cross-site hotel links to Google Maps place panels for lodgings",
-          "version": "1.0.0",
+          "version": "1.0.1",
           "matches": [
             "https://www.google.com/maps/*"
           ],
@@ -429,7 +429,7 @@
         {
           "name": "Google Travel Links",
           "description": "Adds Booking, Expedia, and Super shortcuts to Google Travel hotel pages",
-          "version": "0.1.11",
+          "version": "0.1.12",
           "matches": [
             "https://www.google.com/travel/*"
           ],
@@ -456,7 +456,7 @@
         {
           "name": "Hostelworld Enhancer",
           "description": "Review-aware listing scores with score/value sorting and a min-reviews filter, review search panel with live regex filter + quick search buttons",
-          "version": "2.3.7",
+          "version": "2.3.8",
           "matches": [
             "https://www.hostelworld.com/*"
           ],
@@ -586,7 +586,7 @@
         {
           "name": "Super.com Enhancer",
           "description": "Map pins show total price, list cards bold total, hotel detail adds search buttons",
-          "version": "1.0.14",
+          "version": "1.0.15",
           "matches": [
             "https://www.super.com/home/travel*",
             "https://www.super.com/travel/*",
@@ -605,7 +605,7 @@
         {
           "name": "TripAdvisor Hotel Links",
           "description": "Adds cross-site hotel links under the hotel name on TripAdvisor hotel pages",
-          "version": "1.0.0",
+          "version": "1.0.1",
           "matches": [
             "https://www.tripadvisor.com/Hotel_Review-*"
           ],

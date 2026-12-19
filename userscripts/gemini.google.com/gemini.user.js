@@ -1,17 +1,19 @@
 // ==UserScript==
 // @name                 Gemini Auto-focus
 // @author               AZ
+// @connect              growth.lbyte.app
 // @description          focus the editor, default to the 4 Neon model with Medium thinking on each chat load, and map Ctrl+N / Ctrl+F to Gemini actions
 // @downloadURL          https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/gemini.google.com/gemini.user.js
 // @grant                GM_getValue
 // @grant                GM_setValue
 // @grant                GM_registerMenuCommand
+// @grant                GM_xmlhttpRequest
 // @license              MIT
 // @match                https://gemini.google.com/*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/gemini.google.com/gemini.user.js
-// @version              1.7.3
+// @version              1.8.0
 // ==/UserScript==
 
 'use strict';
@@ -203,6 +205,100 @@
     };
   };
 
+  // src/lib/usage.ts
+  var USAGE_URL = "https://growth.lbyte.app/public/native-event-v1";
+  var USAGE_SLUG = "userscripts";
+  var USAGE_SURFACE = "userscript";
+  var KEY_OPT_IN = "usageOptIn";
+  var KEY_LAST_ACTIVE = "usageLastActive";
+  var VERSION_RE = /^[0-9A-Za-z.+-]{1,32}$/;
+  var isUsageBlocked = (env = {}, nav = {}) => Boolean(env.DO_NOT_TRACK) || Boolean(env.CI) || nav.doNotTrack === "1" || nav.globalPrivacyControl === true;
+  var sanitizeVersion = (version) => version && VERSION_RE.test(version) ? version : "unknown";
+  var createUsage = (deps) => {
+    const isEnabled = () => deps.storage.get(KEY_OPT_IN, "0") === "1";
+    const post = (event) => {
+      if (isUsageBlocked(deps.env, deps.nav))
+        return;
+      const body = {
+        slug: USAGE_SLUG,
+        surface: USAGE_SURFACE,
+        event,
+        version: sanitizeVersion(deps.version)
+      };
+      if (deps.debug)
+        body.debug = true;
+      try {
+        deps.send(USAGE_URL, JSON.stringify(body));
+      } catch (_e) {}
+    };
+    return {
+      isEnabled,
+      setEnabled: (on) => deps.storage.set(KEY_OPT_IN, on ? "1" : "0"),
+      trackActive: () => {
+        if (!isEnabled() || isUsageBlocked(deps.env, deps.nav))
+          return;
+        const today = (deps.now?.() ?? new Date).toISOString().slice(0, 10);
+        if (deps.storage.get(KEY_LAST_ACTIVE, "") === today)
+          return;
+        deps.storage.set(KEY_LAST_ACTIVE, today);
+        post("app-active");
+      },
+      trackAction: () => {
+        if (!isEnabled())
+          return;
+        post("script-applied");
+      }
+    };
+  };
+  var sendFromBrowser = (url, body) => {
+    const headers = { "Content-Type": "application/json" };
+    if (typeof GM_xmlhttpRequest === "function") {
+      GM_xmlhttpRequest({
+        method: "POST",
+        url,
+        headers,
+        data: body,
+        timeout: 5000,
+        anonymous: true
+      });
+      return;
+    }
+    fetch(url, {
+      method: "POST",
+      headers,
+      body,
+      keepalive: true,
+      credentials: "omit",
+      referrerPolicy: "no-referrer"
+    }).catch(() => {});
+  };
+  var readScriptVersion = () => typeof GM_info === "undefined" ? "" : GM_info?.script?.version ?? "";
+  var createBrowserUsage = () => createUsage({
+    storage: {
+      get: (key, fallback) => typeof GM_getValue === "function" ? GM_getValue(key, fallback) ?? fallback : fallback,
+      set: (key, value) => {
+        if (typeof GM_setValue === "function")
+          GM_setValue(key, value);
+      }
+    },
+    send: sendFromBrowser,
+    version: readScriptVersion(),
+    debug: false,
+    nav: typeof navigator === "undefined" ? {} : navigator
+  });
+  var USAGE_DISCLOSURE = "Usage counts are on. At most once a day this script tells us it was used, and it counts each " + "time it applies its changes. It sends the product, the platform and the script version. It " + "sends no account, device id, page or content, and the request carries no ids.";
+  var registerUsageMenu = (usage) => {
+    if (typeof GM_registerMenuCommand !== "function")
+      return;
+    const on = usage.isEnabled();
+    GM_registerMenuCommand(`Share anonymous usage counts: ${on ? "ON (click to disable)" : "OFF (click to enable)"}`, () => {
+      usage.setEnabled(!on);
+      if (!on)
+        alert(USAGE_DISCLOSURE);
+      registerUsageMenu(usage);
+    }, { id: "usage-opt-in" });
+  };
+
   // src/gemini.google.com/gemini.user.ts
   var EDITOR_SEL = 'div.ql-editor[contenteditable="true"]';
   var NEW_CHAT_SEL = 'a[aria-label="New chat"]';
@@ -216,6 +312,7 @@
   var DEFAULT_PATTERN = "Neon";
   var THINKING_LEVEL = "Medium";
   var PICKER_TIMEOUT_MS = 180000;
+  var usage = createBrowserUsage();
   var isAutoSwitchEnabled = () => GM_getValue(KEY_ENABLED, "1") !== "0";
   var getModelPattern = () => GM_getValue(KEY_PATTERN, DEFAULT_PATTERN);
   var registerMenuCommands = () => {
@@ -246,6 +343,7 @@
       GM_setValue(KEY_PATTERN, trimmed);
       selectModel();
     });
+    registerUsageMenu(usage);
   };
   var findModelOption = (pattern) => {
     const opts = document.querySelectorAll(MODEL_OPTION_SEL);
@@ -326,6 +424,7 @@
       }
       if (needsThinking && !isStale())
         await selectThinkingLevel(modeBtn);
+      usage.trackAction();
       if (editor && (savedHTML || hadFocus)) {
         requestAnimationFrame(() => {
           if (savedHTML && !editor.textContent?.trim()) {
@@ -357,6 +456,7 @@
       markSent();
   }, true);
   var onLocationChange = () => {
+    usage.trackActive();
     const path = window.location.pathname;
     if (path === lastPath)
       return;
@@ -374,6 +474,7 @@
   bindShortcutToClick(getSearchButton, { key: "f", ctrlKey: true });
   watchLocationChange(onLocationChange, { debounceMs: 300 });
   var main = () => {
+    usage.trackActive();
     focusEditor();
     selectModel();
   };

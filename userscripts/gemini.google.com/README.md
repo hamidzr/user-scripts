@@ -23,13 +23,27 @@ This userscript keeps the Gemini prompt box focused, selects the 4 Neon model wi
 Available from the userscript manager menu:
 
 - `Auto-switch model: ON/OFF` toggles model switching (stored as `autoSwitchEnabled`)
+- `Share anonymous usage counts: ON/OFF` is off by default (stored as `usageOptIn`), see Usage counts below
 - `Set model pattern (regex)...` changes the pattern (stored as `modelPatternV2`). A saved pattern
   wins over the `Neon` default; an empty entry is ignored, so there is no reset. Patterns saved
   before 1.7.0 (key `modelPattern`) are ignored, since the Argon model they pointed at is gone
 
+## Usage counts
+
+Off by default. If you turn on `Share anonymous usage counts` from the menu, the script tells us
+at most once a day that it was used, and counts each time it switches the model or thinking level.
+It sends the product, the platform (`userscript`), and the script version, in a body of exactly
+`{slug, surface, event, version}`. The request carries no ids, account, page, or content, and no
+cookies or referrer. Turning it off stops sending at
+once, and nothing is saved for later. It also stays off when your browser sends Do Not Track or
+Global Privacy Control.
+
+The request goes to `growth.lbyte.app`, so the script declares `GM_xmlhttpRequest` and
+`@connect growth.lbyte.app`. It never sends anything to another host.
+
 ### Limitations
 
-- uses `GM_getValue`, `GM_setValue`, and `GM_registerMenuCommand`, so it needs a userscript manager that supports them
+- uses `GM_getValue`, `GM_setValue`, `GM_registerMenuCommand`, and `GM_xmlhttpRequest` (for the optional usage counts only), so it needs a userscript manager that supports them
 - relies on Gemini's current `data-test-id` and `aria-label` attributes
 - the option label carries its sub-line too (`Deeper analysis 4 Neon`), so keep the pattern to the
   model name; a pattern matching the sub-line picks whichever model shares that word

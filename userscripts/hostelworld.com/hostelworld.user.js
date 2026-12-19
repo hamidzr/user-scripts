@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld.user.js
-// @version              2.3.7
+// @version              2.3.8
 // ==/UserScript==
 
 'use strict';
@@ -135,8 +135,8 @@
       const propertyName = cleanPart(ctx.propertyName);
       if (!propertyName)
         return `${ctx.lat},${ctx.lng}`;
-      const location = getBestLocationText(ctx);
-      return joinParts([propertyName, location], ", ") || `${ctx.lat},${ctx.lng}`;
+      const location2 = getBestLocationText(ctx);
+      return joinParts([propertyName, location2], ", ") || `${ctx.lat},${ctx.lng}`;
     }
     return getPrimarySearchText(ctx) || getDestinationSearchText(ctx) || getFallbackDestination(ctx);
   };
@@ -539,6 +539,26 @@
     const gap = Number.parseFloat(getComputedStyle(bar).columnGap) || 0;
     return links.reduce((sum, a) => sum + a.offsetWidth, 0) + gap * (links.length - 1);
   };
+  var BAR_CLASS = "hotel-search-bar";
+  var sweepStrayLinks = (bar, links) => {
+    const hrefs = new Set;
+    links.forEach((link) => {
+      hrefs.add(link.href);
+      hrefs.add(new URL(link.href, location.href).href);
+    });
+    document.querySelectorAll("a[data-hsb-label]").forEach((a) => {
+      if (bar.contains(a) || a.closest(`.${BAR_CLASS}`))
+        return;
+      if (hrefs.has(a.href) || hrefs.has(a.getAttribute("href") ?? ""))
+        a.remove();
+    });
+  };
+  var removeDuplicateBars = (bar) => {
+    document.querySelectorAll(`[id="${bar.id}"]`).forEach((el) => {
+      if (el !== bar)
+        el.remove();
+    });
+  };
   var observedBars = new WeakSet;
   var fitBar = (bar) => {
     const mode = bar.dataset.compactMode;
@@ -567,7 +587,7 @@
     const placement = opts.placement ?? "append";
     const getLinkText = opts.getLinkText ?? ((link) => link.label);
     if (!opts.anchor || !opts.links.length) {
-      existing?.remove();
+      document.querySelectorAll(`[id="${opts.barId}"]`).forEach((el) => el.remove());
       return null;
     }
     let bar = existing;
@@ -577,6 +597,11 @@
     }
     if (opts.barClassName)
       bar.className = opts.barClassName;
+    bar.classList.add(BAR_CLASS);
+    bar.style.display = "flex";
+    bar.style.flexWrap = "wrap";
+    removeDuplicateBars(bar);
+    sweepStrayLinks(bar, opts.links);
     if (opts.barAttrs) {
       Object.entries(opts.barAttrs).forEach(([key, value]) => {
         bar.setAttribute(key, value);
@@ -602,6 +627,9 @@
       const linkClassName = opts.getLinkClassName?.(link);
       if (linkClassName)
         a.className = linkClassName;
+      a.style.display = "inline-flex";
+      a.style.alignItems = "center";
+      a.style.justifyContent = "center";
       if (icons)
         a.appendChild(createHotelLinkIcon(link.service, { mono: icons === "mono" }));
       const label = document.createElement("span");

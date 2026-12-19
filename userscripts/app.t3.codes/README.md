@@ -2,6 +2,8 @@
 
 Closes the leftover app.t3.codes browser tab once a T3 Code thread or prompt link has opened in the T3 Code desktop app.
 
+T3 Code is a coding agent IDE with a desktop app and a web version at app.t3.codes. Links to threads and prompts open on the web first, then hand off to the desktop app, leaving a dead tab behind. This userscript closes that tab once the desktop app takes over. It is a third-party script, not part of T3 Code.
+
 ## What it does
 
 - runs on `app.t3.codes` pages that hand a link off to the desktop app
