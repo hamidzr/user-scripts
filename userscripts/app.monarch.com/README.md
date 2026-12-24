@@ -7,7 +7,8 @@ Shift-click to select and export many Monarch transactions, export holdings to C
 Adds shift-click range selection and CSV export to the transactions list.
 
 - Shift-click a transaction checkbox to select or clear everything between it and the previous click.
-  The range takes the state of the box you shift-click.
+  The range takes the state of the box you shift-click, and starts over when you open another list or filter.
+- A long range scrolls the list until it is complete. If the list stops loading before that, an alert says so.
 - While transactions are selected, a **Download CSV** button appears in the bulk-action header.
 - The export scrolls the virtualized list to collect every selected row, then restores your scroll position.
 - CSV columns: date, merchant, category, account, amount, and list_index (the row position in the list).

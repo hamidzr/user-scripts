@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-maps-hotel-links.user.js
-// @version              1.0.1
+// @version              1.0.2
 // ==/UserScript==
 
 'use strict';
@@ -402,7 +402,12 @@
     return `https://www.google.com/search?${params.toString()}`;
   };
   var getAreaSearchText = (ctx) => {
-    return getFallbackDestination(ctx) || cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
+    if (cleanPart(ctx.city))
+      return getFallbackDestination(ctx);
+    if (cleanPart(ctx.country)) {
+      return joinParts([cleanPart(ctx.neighborhood) || ctx.propertyName, ctx.country], ", ");
+    }
+    return cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
   };
   var slugifyAirbnbDestination = (destination) => {
     const slug = destination.split(",").map((part) => part.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-")).filter(Boolean).join("--");
@@ -885,6 +890,63 @@
     };
   };
 
+  // src/lib/postcode.ts
+  var CODES = [
+    "[A-Z]{1,2}\\d[A-Z\\d]? ?\\d[A-Z]{2}",
+    "[A-Z]\\d[A-Z] ?\\d[A-Z]\\d",
+    "[A-Z]\\d[\\dW] ?[A-Z\\d]{4}",
+    "[A-Z]{1,2}-\\d{4,5}",
+    "\\d{4} ?[A-Z]{2}",
+    "\\d{5}-\\d{3,4}",
+    "\\d{4}-\\d{3}",
+    "\\d{3}-\\d{4}",
+    "\\d{2}-\\d{3}",
+    "\\d{3} \\d{3}",
+    "\\d{3} \\d{2}",
+    "\\d{4,7}"
+  ].join("|");
+  var LEADING = new RegExp(`^(${CODES})(?: |$)`);
+  var TRAILING = new RegExp(`(?:^| )(${CODES})$`);
+  var REGION_CODE = /^\d{4,6}(?:-\d{4})?$/;
+  var SHORT_LEADING = /^\d{3} (?=\D)/;
+  var SHORT_TRAILING = /(\D) \d{3}$/;
+  var STREET_WORD = / (?:(?:road|rd|street|st|avenue|ave|boulevard|blvd|drive|dr|lane|ln|highway|hwy|parkway|pkwy)\.?(?: [NSEW]{1,2})?$|(?:rue|avenue|boulevard) )/i;
+  var isRegionCode = (text) => /^[A-Z]{2,3}$/.test(text);
+  var dropRegionCode = (text) => text.replace(/(\p{Ll}\S*)(?: -)? [A-Z]{2,3}$/u, "$1");
+  var hasPostcode = (part) => {
+    const text = normalizeWhitespace(part);
+    return LEADING.test(text) || TRAILING.test(text);
+  };
+  var parsePart = (raw, index, parts) => {
+    const part = normalizeWhitespace(raw);
+    const count = parts.length;
+    const isLast = index === count - 1;
+    const hasLaterCode = parts.slice(index + 1).some(hasPostcode);
+    if (/^\d{3,7} /.test(part) && (hasLaterCode || STREET_WORD.test(part))) {
+      return { text: part, admin: false, street: true };
+    }
+    const leading = LEADING.exec(part);
+    if (leading) {
+      const text = dropRegionCode(part.slice(leading[0].length)).replace(/ \d{1,2}$/, "");
+      return { text, admin: false, street: false };
+    }
+    if (SHORT_LEADING.test(part)) {
+      return { text: part.replace(SHORT_LEADING, ""), admin: false, street: false };
+    }
+    const trailing = TRAILING.exec(part);
+    if (trailing) {
+      const place = part.slice(0, trailing.index);
+      const text = dropRegionCode(place);
+      return { text, admin: text === place && REGION_CODE.test(trailing[1] ?? ""), street: false };
+    }
+    if (index > 0 && isLast && SHORT_TRAILING.test(part)) {
+      return { text: part.replace(SHORT_TRAILING, "$1"), admin: false, street: false };
+    }
+    const street = index === 0 ? count > 1 && /\d/.test(part) : !isLast && /^\d/.test(part);
+    return { text: dropRegionCode(part), admin: false, street };
+  };
+  var parseAddressParts = (parts) => parts.map((part, i) => parsePart(part, i, parts));
+
   // src/google.com/google-maps-hotel-links.helpers.ts
   var LODGING_CATEGORY = /\b(hotel|hotels|villa|villas|resort|hostel|guest\s?house|guesthouse|inn|motel|lodge|lodging|homestay|home stay|bed (?:and|&) breakfast|b&b|aparthotel|apart-hotel|serviced apartment|vacation home|vacation rental|holiday home|holiday apartment|cottage|bungalow|chalet|capsule hotel|ryokan|pension|boarding house|campground|glamping|riad|posada|pousada)\b/i;
   var isLodgingCategory = (category) => LODGING_CATEGORY.test(normalizeWhitespace(category));
@@ -923,9 +985,6 @@
     return stay;
   };
   var cleanMapsAddress = (label) => normalizeWhitespace(label.replace(/^\s*Address:\s*/i, ""));
-  var POSTAL = /\b\d{4,6}(?:-\d{4})?\b/g;
-  var TRAILING_POSTAL = /\d{4,6}(?:-\d{4})?\s*$/;
-  var REGION_CODE = /^[A-Z]{2,3}$/;
   var ADMIN_PREFIXES = [
     [
       /^(?:kecamatan|kec|kelurahan|kel|desa|subdistrict|district|ward|parish|arrondissement|commune)(?:\.\s*|\s+)/i,
@@ -938,8 +997,8 @@
     [/^(?:kota)(?:\.\s*|\s+)/i, "city"]
   ];
   var REGION_SUFFIX = /\s+(?:regency|province|prefecture|county|district|region|state)$/i;
-  var parseAddressPart = (raw) => {
-    let text = normalizeWhitespace(raw.replace(POSTAL, ""));
+  var parseAdminPart = (raw) => {
+    let text = normalizeWhitespace(raw);
     if (!text)
       return { text: "", level: "normal" };
     let level = "normal";
@@ -956,7 +1015,7 @@
       level = "region";
       text = normalizeWhitespace(text.slice(0, suffix.index));
     }
-    if (REGION_CODE.test(text))
+    if (isRegionCode(text))
       level = "region";
     return { text, level };
   };
@@ -965,30 +1024,31 @@
   var parsePlusCodeTown = (label) => {
     const cleaned = cleanMapsPlusCode(label).replace(PLUS_CODE_PREFIX, "");
     const first = cleaned.split(",")[0] ?? "";
-    const part = parseAddressPart(first);
+    const part = parseAdminPart(first);
     return part.level === "normal" || part.level === "city" ? part.text : "";
   };
   var parseMapsLocation = (address, signals = {}) => {
     const rawParts = cleanMapsAddress(address).split(",").map((part) => normalizeWhitespace(part)).filter(Boolean);
     if (!rawParts.length)
       return { city: "" };
-    const hasPostal = (part) => /\d{4,}/.test(part);
     const last = rawParts[rawParts.length - 1] ?? "";
-    const country = rawParts.length > 2 && !hasPostal(last) ? last : undefined;
+    const country = rawParts.length > 2 && !hasPostcode(last) ? last : undefined;
     const localRaw = country ? rawParts.slice(0, -1) : rawParts;
-    const local = localRaw.map((raw, index) => {
-      const part = parseAddressPart(raw);
-      if (!country && index === localRaw.length - 1 && TRAILING_POSTAL.test(raw)) {
+    const local = parseAddressParts(localRaw).map(({ text, admin, street }, index) => {
+      const part = parseAdminPart(text);
+      if (!country && index === localRaw.length - 1 && admin)
         part.level = "region";
-      }
-      return { ...part, index };
+      return { ...part, street, index };
     });
     const candidates = local.filter((part) => {
-      if (!part.text || part.level === "subdistrict" || part.level === "region")
+      if (!part.text || part.street)
+        return false;
+      if (part.level === "subdistrict" || part.level === "region")
         return false;
       return part.index > 0 || local.length === 1;
     });
-    const fallback = [...local].reverse().find((part) => part.text && part.index > 0 && part.level !== "region") ?? local.find((part) => part.text && part.level !== "region");
+    const named = local.filter((part) => part.text && !part.street);
+    const fallback = [...named].reverse().find((part) => part.index > 0 && part.level !== "region") ?? named.find((part) => part.level !== "region") ?? named.find((part) => !isRegionCode(part.text));
     let city = candidates[candidates.length - 1]?.text ?? fallback?.text ?? "";
     const hasAdminHierarchy = local.some((part) => part.level === "subdistrict" || part.level === "region");
     if (hasAdminHierarchy) {

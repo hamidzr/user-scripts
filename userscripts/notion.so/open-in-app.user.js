@@ -1,47 +1,21 @@
 // ==UserScript==
 // @name                 Notion: open in desktop app
 // @author               Zare
-// @description          redirect notion.so page URLs to the notion:// desktop scheme. opt out with ?web=1 or #web.
+// @description          redirect Notion page URLs to the notion:// desktop scheme. opt out with ?web=1 or #web.
 // @downloadURL          https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/notion.so/open-in-app.user.js
 // @grant                none
 // @license              MIT
+// @match                https://app.notion.com/*
 // @match                https://www.notion.so/*
 // @match                https://notion.so/*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/notion.so/open-in-app.user.js
-// @version              0.2.2
+// @version              0.2.3
 // ==/UserScript==
 
 'use strict';
 (() => {
-  var __defProp = Object.defineProperty;
-  var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-  var __hasOwnProp = Object.prototype.hasOwnProperty;
-  function __accessProp(key) {
-    return this[key];
-  }
-  var __toCommonJS = (from) => {
-    var entry = (__moduleCache ??= new WeakMap).get(from), desc;
-    if (entry)
-      return entry;
-    entry = __defProp({}, "__esModule", { value: true });
-    if (from && typeof from === "object" || typeof from === "function") {
-      for (var key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(entry, key))
-          __defProp(entry, key, {
-            get: __accessProp.bind(from, key),
-            enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-          });
-    }
-    __moduleCache.set(from, entry);
-    return entry;
-  };
-  var __moduleCache;
-
-  // src/notion.so/open-in-app.user.ts
-  var exports_open_in_app_user = {};
 
   // src/lib/store.ts
   var SESSION_STORAGE_ADAPTER = {
@@ -102,7 +76,8 @@
     return false;
   };
 
-  // src/notion.so/open-in-app.user.ts
+  // src/notion.so/open-in-app.helpers.ts
+  var APP_HOST = "app.notion.com";
   var SKIP_FIRST_SEG = new Set([
     "login",
     "logout",
@@ -131,7 +106,6 @@
     "mcp"
   ]);
   var OAUTH_PARAMS = ["client_id", "redirect_uri", "response_type", "code_challenge"];
-  var SESSION_KEY = "notion-open-in-app:redirected";
   var isOAuthFlow = (url) => OAUTH_PARAMS.some((p) => url.searchParams.has(p));
   var shouldRedirect = (url) => {
     if (url.searchParams.get("web") === "1")
@@ -141,6 +115,8 @@
     if (isOAuthFlow(url))
       return false;
     const segs = url.pathname.split("/").filter(Boolean);
+    if (url.hostname === APP_HOST)
+      return segs[0] === "p" && segs.length > 1;
     if (segs.length === 0)
       return false;
     if (SKIP_FIRST_SEG.has(segs[0].toLowerCase()))
@@ -148,6 +124,9 @@
     return true;
   };
   var toAppUrl = (url) => `notion://${url.host}${url.pathname}${url.search}${url.hash}`;
+
+  // src/notion.so/open-in-app.user.ts
+  var SESSION_KEY = "notion-open-in-app:redirected";
   var url = new URL(window.location.href);
   if (shouldRedirect(url)) {
     const already = readTextStore(SESSION_KEY, "", { adapters: [SESSION_STORAGE_ADAPTER] }) === url.href;

@@ -16,7 +16,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/aliexpress.com/aliexpress-score.user.js
-// @version              1.3.5
+// @version              1.3.6
 // ==/UserScript==
 
 'use strict';
@@ -671,6 +671,7 @@
       };
     }
     const { stars, reviewCount, volumeLabel } = extractRatingData(item);
+    delete item.dataset.aeFinal;
     item.dataset.aeItemKey = itemKey;
     item.dataset.aeStars = String(stars);
     item.dataset.aeSold = String(reviewCount);
@@ -762,12 +763,20 @@
     });
     return groups;
   };
+  var scoreSorted = new WeakSet;
   var applySortMode = () => {
     const items = getResultItems();
     if (!items.length)
       return;
     ensureOrigIndexes(items);
     getItemGroups(items).forEach((groupItems, parent) => {
+      if (settings.sortByScore) {
+        scoreSorted.add(parent);
+      } else if (!scoreSorted.delete(parent)) {
+        const indexes = groupItems.map((item) => Number(item.dataset.aeOrigIndex)).sort((a, b) => a - b);
+        groupItems.forEach((item, i) => item.dataset.aeOrigIndex = String(indexes[i]));
+        return;
+      }
       const sorted = groupItems.slice().sort((a, b) => {
         if (settings.sortByScore) {
           const scoreDelta = getSortScore(b) - getSortScore(a);
@@ -863,7 +872,6 @@
     observer.observe(target, { childList: true, subtree: true });
   };
   var boot = () => {
-    nextOrigIndex = 0;
     observedRoot = null;
     observeResults();
     processResults({ rescore: true });

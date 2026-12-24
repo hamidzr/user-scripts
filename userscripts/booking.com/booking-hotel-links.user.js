@@ -11,7 +11,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-hotel-links.user.js
-// @version              0.1.15
+// @version              0.1.16
 // ==/UserScript==
 
 'use strict';
@@ -404,7 +404,12 @@
     return `https://www.google.com/search?${params.toString()}`;
   };
   var getAreaSearchText = (ctx) => {
-    return getFallbackDestination(ctx) || cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
+    if (cleanPart(ctx.city))
+      return getFallbackDestination(ctx);
+    if (cleanPart(ctx.country)) {
+      return joinParts([cleanPart(ctx.neighborhood) || ctx.propertyName, ctx.country], ", ");
+    }
+    return cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
   };
   var slugifyAirbnbDestination = (destination) => {
     const slug = destination.split(",").map((part) => part.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-")).filter(Boolean).join("--");
@@ -793,6 +798,63 @@
     }
   };
 
+  // src/lib/postcode.ts
+  var CODES = [
+    "[A-Z]{1,2}\\d[A-Z\\d]? ?\\d[A-Z]{2}",
+    "[A-Z]\\d[A-Z] ?\\d[A-Z]\\d",
+    "[A-Z]\\d[\\dW] ?[A-Z\\d]{4}",
+    "[A-Z]{1,2}-\\d{4,5}",
+    "\\d{4} ?[A-Z]{2}",
+    "\\d{5}-\\d{3,4}",
+    "\\d{4}-\\d{3}",
+    "\\d{3}-\\d{4}",
+    "\\d{2}-\\d{3}",
+    "\\d{3} \\d{3}",
+    "\\d{3} \\d{2}",
+    "\\d{4,7}"
+  ].join("|");
+  var LEADING = new RegExp(`^(${CODES})(?: |$)`);
+  var TRAILING = new RegExp(`(?:^| )(${CODES})$`);
+  var REGION_CODE = /^\d{4,6}(?:-\d{4})?$/;
+  var SHORT_LEADING = /^\d{3} (?=\D)/;
+  var SHORT_TRAILING = /(\D) \d{3}$/;
+  var STREET_WORD = / (?:(?:road|rd|street|st|avenue|ave|boulevard|blvd|drive|dr|lane|ln|highway|hwy|parkway|pkwy)\.?(?: [NSEW]{1,2})?$|(?:rue|avenue|boulevard) )/i;
+  var isRegionCode = (text) => /^[A-Z]{2,3}$/.test(text);
+  var dropRegionCode = (text) => text.replace(/(\p{Ll}\S*)(?: -)? [A-Z]{2,3}$/u, "$1");
+  var hasPostcode = (part) => {
+    const text = normalizeWhitespace(part);
+    return LEADING.test(text) || TRAILING.test(text);
+  };
+  var parsePart = (raw, index, parts) => {
+    const part = normalizeWhitespace(raw);
+    const count = parts.length;
+    const isLast = index === count - 1;
+    const hasLaterCode = parts.slice(index + 1).some(hasPostcode);
+    if (/^\d{3,7} /.test(part) && (hasLaterCode || STREET_WORD.test(part))) {
+      return { text: part, admin: false, street: true };
+    }
+    const leading = LEADING.exec(part);
+    if (leading) {
+      const text = dropRegionCode(part.slice(leading[0].length)).replace(/ \d{1,2}$/, "");
+      return { text, admin: false, street: false };
+    }
+    if (SHORT_LEADING.test(part)) {
+      return { text: part.replace(SHORT_LEADING, ""), admin: false, street: false };
+    }
+    const trailing = TRAILING.exec(part);
+    if (trailing) {
+      const place = part.slice(0, trailing.index);
+      const text = dropRegionCode(place);
+      return { text, admin: text === place && REGION_CODE.test(trailing[1] ?? ""), street: false };
+    }
+    if (index > 0 && isLast && SHORT_TRAILING.test(part)) {
+      return { text: part.replace(SHORT_TRAILING, "$1"), admin: false, street: false };
+    }
+    const street = index === 0 ? count > 1 && /\d/.test(part) : !isLast && /^\d/.test(part);
+    return { text: dropRegionCode(part), admin: false, street };
+  };
+  var parseAddressParts = (parts) => parts.map((part, i) => parsePart(part, i, parts));
+
   // src/booking.com/booking-hotel-links.helpers.ts
   var stripTrailingParens = (value) => {
     let next = value;
@@ -837,28 +899,20 @@
     const addressLike = texts.find((text) => text.includes(",") && /\d/.test(text));
     return addressLike ? cleanBookingBookAddress(addressLike, name) : "";
   };
-  var UK_POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/;
   var looksLikeAdminArea = (value) => {
-    return /\b(province|state|region|county|district|prefecture|department|territory|parish)\b/i.test(value) || /^[A-Z]{2,3}$/.test(value.trim());
-  };
-  var cleanAddressSegment = (value) => {
-    const segment = normalizeWhitespace(value);
-    if (UK_POSTCODE.test(segment)) {
-      return { text: normalizeWhitespace(segment.replace(UK_POSTCODE, "")), admin: false };
-    }
-    const trailing = /^(.*\D)\s+\d{4,6}(?:-\d{4})?$/.exec(segment);
-    if (trailing)
-      return { text: normalizeWhitespace(trailing[1] ?? ""), admin: true };
-    const text = segment.replace(/^\d+[a-z]?\s+/i, "").replace(/\s+\d{3,}.*$/, "").trim();
-    return { text, admin: false };
+    return /\b(province|state|region|county|district|prefecture|department|territory|parish)\b/i.test(value) || isRegionCode(value);
   };
   var getBookingAddressLocation = (value) => {
     const parts = normalizeWhitespace(value).split(",").map((part) => normalizeWhitespace(part)).filter(Boolean);
     if (parts.length < 2)
       return { city: "", country: "" };
-    const cleaned = parts.slice(0, -1).map(cleanAddressSegment).filter((part) => part.text && !/^\d+$/.test(part.text));
+    const country = parts[parts.length - 1] ?? "";
+    const japanese = /^\d{3}-\d{4} (.+?)(?:-(?:to|fu|shi))?$/.exec(parts[0] ?? "");
+    if (japanese)
+      return { city: japanese[1] ?? "", country };
+    const cleaned = parseAddressParts(parts.slice(0, -1)).filter((part) => /\D/.test(part.text) && !part.street && !isRegionCode(part.text));
     const city = [...cleaned].reverse().find((part) => !part.admin && !looksLikeAdminArea(part.text))?.text ?? cleaned[cleaned.length - 1]?.text ?? "";
-    return { city, country: parts[parts.length - 1] ?? "" };
+    return { city, country };
   };
   var countBookingRoomAdults = (value) => {
     return (value ?? "").split(",").filter((token) => token.trim().toUpperCase() === "A").length;

@@ -10,7 +10,7 @@
         {
           "name": "Airbnb Property Plus",
           "description": "Adds quick actions, message templates, and pricing helpers on Airbnb listing pages",
-          "version": "0.5.15",
+          "version": "0.5.16",
           "matches": [
             "https://www.airbnb.com/*"
           ],
@@ -36,7 +36,7 @@
         {
           "name": "AliExpress Review Score Color Borders",
           "description": "Score, filter, and highlight AliExpress search results",
-          "version": "1.3.5",
+          "version": "1.3.6",
           "matches": [
             "https://www.aliexpress.com/w/*",
             "https://www.aliexpress.us/w/*",
@@ -60,7 +60,7 @@
         {
           "name": "Amazon Review Score Color Borders",
           "description": "Rank Amazon results by a 95% lower bound on star rating, optionally with price",
-          "version": "3.1.5",
+          "version": "3.1.6",
           "matches": [
             "https://www.amazon.com/s*",
             "https://www.amazon.com/*/s*",
@@ -91,7 +91,7 @@
         {
           "name": "Monarch Bulk Select",
           "description": "Shift-click transaction checkboxes in Monarch and export selected transactions",
-          "version": "1.1.5",
+          "version": "1.1.7",
           "matches": [
             "https://app.monarch.com/*",
             "https://app.monarchmoney.com/*"
@@ -180,7 +180,7 @@
         {
           "name": "Booking Hotel Links",
           "description": "Adds external hotel search links on Booking.com property and checkout pages",
-          "version": "0.1.15",
+          "version": "0.1.16",
           "matches": [
             "https://www.booking.com/hotel/*",
             "https://www.booking.com/book.html*",
@@ -191,7 +191,7 @@
         {
           "name": "Booking Listing Score",
           "description": "Conservative review-count-aware scores for Booking.com list cards and map pins, with score/value sorting and a min-reviews filter",
-          "version": "0.4.4",
+          "version": "0.5.1",
           "matches": [
             "https://www.booking.com/searchresults*"
           ],
@@ -330,7 +330,7 @@
         {
           "name": "Expedia Hotel Links",
           "description": "Adds cross-site hotel links under the hotel name on Expedia property pages",
-          "version": "1.0.1",
+          "version": "1.0.2",
           "matches": [
             "https://www.expedia.com/*.Hotel-Information*"
           ],
@@ -347,7 +347,7 @@
         {
           "name": "Gemini Auto-focus",
           "description": "Focus the editor, default to the 4 Neon model with Medium thinking on each chat load, and map Ctrl+N / Ctrl+F to Gemini actions",
-          "version": "1.8.0",
+          "version": "1.9.2",
           "matches": [
             "https://gemini.google.com/*"
           ],
@@ -364,9 +364,10 @@
         {
           "name": "GitHub PullRequests Plus",
           "description": "Display diff stats next to each pull request in the list view",
-          "version": "0.4.3",
+          "version": "0.4.5",
           "matches": [
             "https://github.com/*/*/pulls",
+            "https://github.com/*/*/pulls?*",
             "https://github.com/*/*/pulls/*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/github.com/github-plus.user.js"
@@ -374,7 +375,7 @@
         {
           "name": "GitHub Status Checks",
           "description": "Reorder GitHub PR status checks so failures appear first",
-          "version": "0.1.4",
+          "version": "0.1.5",
           "matches": [
             "https://github.com/*/*/pull/*"
           ],
@@ -391,7 +392,7 @@
         {
           "name": "Add to Roamline",
           "description": "Send a place open in Google Maps to a Roamline trip or route.",
-          "version": "1.0.1797607106",
+          "version": "1.0.1798073773",
           "matches": [
             "https://www.google.com/maps/*",
             "https://google.com/maps/*"
@@ -420,7 +421,7 @@
         {
           "name": "Google Maps Hotel Links",
           "description": "Adds cross-site hotel links to Google Maps place panels for lodgings",
-          "version": "1.0.1",
+          "version": "1.0.2",
           "matches": [
             "https://www.google.com/maps/*"
           ],
@@ -429,7 +430,7 @@
         {
           "name": "Google Travel Links",
           "description": "Adds Booking, Expedia, and Super shortcuts to Google Travel hotel pages",
-          "version": "0.1.12",
+          "version": "0.1.13",
           "matches": [
             "https://www.google.com/travel/*"
           ],
@@ -446,7 +447,7 @@
         {
           "name": "Hostelworld Search Resolver",
           "description": "Turn a search_keywords handoff (hotel launcher, quick links) into a resolved Hostelworld results page that keeps the dates and guests",
-          "version": "0.2.1",
+          "version": "0.2.2",
           "matches": [
             "https://www.hostelworld.com/*",
             "https://utils.lbyte.app/hotel-launcher/*"
@@ -456,7 +457,7 @@
         {
           "name": "Hostelworld Enhancer",
           "description": "Review-aware listing scores with score/value sorting and a min-reviews filter, review search panel with live regex filter + quick search buttons",
-          "version": "2.3.8",
+          "version": "2.3.9",
           "matches": [
             "https://www.hostelworld.com/*"
           ],
@@ -473,7 +474,7 @@
         {
           "name": "Kiwi Saved Searches",
           "description": "Saves and reloads one-way Kiwi.com flight searches",
-          "version": "0.4.3",
+          "version": "0.4.4",
           "matches": [
             "https://www.kiwi.com/*"
           ],
@@ -490,7 +491,7 @@
         {
           "name": "Linear: open in desktop app",
           "description": "Redirect linear.app workspace URLs to the linear:// desktop scheme. opt out with ?web=1 or #web.",
-          "version": "0.1.2",
+          "version": "0.1.3",
           "matches": [
             "https://linear.app/*"
           ],
@@ -516,7 +517,7 @@
         {
           "name": "Google Meet - Auto Mute on Join",
           "description": "Automatically disables microphone and camera on the Google Meet join screen",
-          "version": "1.1.2",
+          "version": "1.1.4",
           "matches": [
             "https://meet.google.com/*"
           ],
@@ -549,9 +550,10 @@
       "scripts": [
         {
           "name": "Notion: open in desktop app",
-          "description": "Redirect notion.so page URLs to the notion:// desktop scheme. opt out with ?web=1 or #web.",
-          "version": "0.2.2",
+          "description": "Redirect Notion page URLs to the notion:// desktop scheme. opt out with ?web=1 or #web.",
+          "version": "0.2.3",
           "matches": [
+            "https://app.notion.com/*",
             "https://www.notion.so/*",
             "https://notion.so/*"
           ],
@@ -586,7 +588,7 @@
         {
           "name": "Super.com Enhancer",
           "description": "Map pins show total price, list cards bold total, hotel detail adds search buttons",
-          "version": "1.0.15",
+          "version": "1.0.16",
           "matches": [
             "https://www.super.com/home/travel*",
             "https://www.super.com/travel/*",
@@ -605,7 +607,7 @@
         {
           "name": "TripAdvisor Hotel Links",
           "description": "Adds cross-site hotel links under the hotel name on TripAdvisor hotel pages",
-          "version": "1.0.1",
+          "version": "1.0.2",
           "matches": [
             "https://www.tripadvisor.com/Hotel_Review-*"
           ],

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Add to Roamline
 // @namespace    https://roamline.lbyte.app
-// @version      1.0.1797607106
+// @version      1.0.1798073773
 // @description  Send a place open in Google Maps to a Roamline trip or route.
 // @match        https://www.google.com/maps/*
 // @match        https://google.com/maps/*
@@ -69,6 +69,11 @@
     readMapsPlace: () => readMapsPlace,
     stopBody: () => stopBody
   });
+
+  // shared/clip-text.ts
+  function clipText(value, max) {
+    return value.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+  }
 
   // src/lbkit/device-auth.ts
   var DEVICE_AUTH_STORAGE_KEY = "lbkit.device-auth";
@@ -406,11 +411,14 @@
   }
   function cleanText(text) {
     const trimmed = text?.replace(/\s+/g, " ").trim();
-    return trimmed ? trimmed.slice(0, 200) : null;
+    return trimmed ? clipText(trimmed, 200) : null;
   }
   function readMapsPlace(href, doc) {
     const url = new URL(href);
-    const path = decodeURIComponent(url.pathname);
+    let path = url.pathname;
+    try {
+      path = decodeURIComponent(path);
+    } catch {}
     const placePath = path.match(/\/maps\/place\/([^/]+)/);
     if (!placePath)
       return null;
@@ -434,14 +442,14 @@
     return {
       name,
       sourceId: feature[1].toLowerCase(),
-      category: category?.slice(0, 80) ?? null,
+      category: category ? clipText(category, 80) : null,
       lat,
       lon
     };
   }
   function stopBody(place) {
     return {
-      name: place.name.slice(0, STOP_NAME_MAX).trim(),
+      name: clipText(place.name, STOP_NAME_MAX).trim(),
       poi: {
         source: "google",
         sourceId: place.sourceId,
@@ -852,7 +860,7 @@
         const { reuse, blocked } = plan();
         if (!place || blocked)
           return;
-        const stop = { ...stopBody(place), name: name.value.trim().slice(0, STOP_NAME_MAX) };
+        const stop = { ...stopBody(place), name: clipText(name.value.trim(), STOP_NAME_MAX) };
         if (!stop.name)
           return;
         const sent = place;

@@ -7,7 +7,7 @@ Opens Linear workspace links in the Linear desktop app instead of the browser, s
 - runs at document start on `linear.app`
 - redirects to `linear://<host><path><query><hash>` for workspace URLs
 - only redirects paths with at least two segments, so single-segment marketing pages stay in the browser
-- skips marketing, docs, and auth paths (for example `/pricing`, `/docs`, `/login`, `/signup`, `/invite`, `/desktop`)
+- skips marketing, docs, and auth paths (for example `/pricing`, `/docs`, `/developers`, `/learn`, `/login`, `/signup`, `/invite`, `/desktop`)
 - opt out per page with `?web=1` or `#web`
 - redirects each URL once per tab session, so going back to a page does not loop
 

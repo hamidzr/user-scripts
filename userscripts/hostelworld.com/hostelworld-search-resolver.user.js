@@ -11,7 +11,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld-search-resolver.user.js
-// @version              0.2.1
+// @version              0.2.2
 // ==/UserScript==
 
 'use strict';
@@ -133,6 +133,7 @@
 
   // src/hostelworld.com/hostelworld-search-resolver.helpers.ts
   var CITY_TYPE = "city";
+  var POPULAR_PLACE_TYPE = "popular places";
   var ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
   var isIsoDay = (value) => {
     const m = ISO_DATE.exec(value);
@@ -171,13 +172,19 @@
   var parseSuggestions = (payload) => {
     if (!Array.isArray(payload))
       return [];
+    const placeId = (value) => typeof value === "number" && value > 0 ? String(value) : typeof value === "string" && value.trim() && value.trim() !== "0" ? value.trim() : "";
     return payload.flatMap((row) => {
       const raw = row;
-      const rawId = raw?.id;
-      const id = typeof rawId === "number" && rawId > 0 ? String(rawId) : typeof rawId === "string" && rawId.trim() && rawId.trim() !== "0" ? rawId.trim() : "";
+      const id = placeId(raw?.id);
       const type = typeof raw?.type === "string" ? raw.type.trim().toLowerCase() : "";
       const name = typeof raw?.name === "string" ? cleanPart(raw.name) : "";
-      return id && type && name ? [{ id, type, name }] : [];
+      if (!id || !type || !name)
+        return [];
+      const cityId = placeId(raw?.city?.id);
+      const cityName = typeof raw?.city?.name === "string" ? cleanPart(raw.city.name) : "";
+      const cityCountry = typeof raw?.city?.country === "string" ? cleanPart(raw.city.country) : "";
+      const city = cityId && cityName ? { id: cityId, name: cityName, country: cityCountry } : undefined;
+      return [{ id, type, name, ...city ? { city } : {} }];
     });
   };
   var labelKey = (value) => cleanPart(value).toLowerCase();
@@ -193,6 +200,15 @@
     const inCountry = country ? usable.filter(matchesCountry) : [];
     if (namedInCountry.length > 0)
       return namedInCountry[0] ?? null;
+    const namedPopular = wanted ? suggestions.filter((suggestion) => suggestion.type === POPULAR_PLACE_TYPE && suggestion.city && labelKey(suggestionCity(suggestion)).includes(wanted) && (!country || !suggestion.city.country || labelKey(suggestion.city.country) === country)) : [];
+    const popular = namedPopular[0];
+    if (popular?.city) {
+      return {
+        id: popular.city.id,
+        type: CITY_TYPE,
+        name: popular.city.country ? `${popular.city.name}, ${popular.city.country}` : popular.city.name
+      };
+    }
     if (inCountry.length > 0)
       return inCountry[0] ?? null;
     if (named.length > 0)
@@ -233,7 +249,7 @@
     });
     if (!response.ok)
       throw new Error(`autocomplete returned ${response.status}`);
-    return parseSuggestions(await response.json());
+    return parseSuggestions(await response.json().catch(() => null));
   };
   var resolve = async (handoff) => {
     const apiKey = await pollUntil(readApiKey, KEY_TIMEOUT_MS).catch(() => "");
@@ -243,7 +259,10 @@
     }
     const cityQuery = getCityQuery(handoff.query);
     for (const text of [handoff.query, cityQuery].filter((value, index, all) => value && all.indexOf(value) === index)) {
-      const suggestion = pickSuggestion(await fetchSuggestions(apiKey, text), handoff.query);
+      let suggestion = null;
+      try {
+        suggestion = pickSuggestion(await fetchSuggestions(apiKey, text), handoff.query);
+      } catch (_e) {}
       if (suggestion) {
         location.replace(buildResultsUrl(suggestion, handoff));
         return;

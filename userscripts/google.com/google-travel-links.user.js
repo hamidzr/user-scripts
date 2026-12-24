@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-travel-links.user.js
-// @version              0.1.12
+// @version              0.1.13
 // ==/UserScript==
 
 'use strict';
@@ -402,7 +402,12 @@
     return `https://www.google.com/search?${params.toString()}`;
   };
   var getAreaSearchText = (ctx) => {
-    return getFallbackDestination(ctx) || cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
+    if (cleanPart(ctx.city))
+      return getFallbackDestination(ctx);
+    if (cleanPart(ctx.country)) {
+      return joinParts([cleanPart(ctx.neighborhood) || ctx.propertyName, ctx.country], ", ");
+    }
+    return cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
   };
   var slugifyAirbnbDestination = (destination) => {
     const slug = destination.split(",").map((part) => part.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-")).filter(Boolean).join("--");
@@ -885,25 +890,68 @@
     };
   };
 
+  // src/lib/postcode.ts
+  var CODES = [
+    "[A-Z]{1,2}\\d[A-Z\\d]? ?\\d[A-Z]{2}",
+    "[A-Z]\\d[A-Z] ?\\d[A-Z]\\d",
+    "[A-Z]\\d[\\dW] ?[A-Z\\d]{4}",
+    "[A-Z]{1,2}-\\d{4,5}",
+    "\\d{4} ?[A-Z]{2}",
+    "\\d{5}-\\d{3,4}",
+    "\\d{4}-\\d{3}",
+    "\\d{3}-\\d{4}",
+    "\\d{2}-\\d{3}",
+    "\\d{3} \\d{3}",
+    "\\d{3} \\d{2}",
+    "\\d{4,7}"
+  ].join("|");
+  var LEADING = new RegExp(`^(${CODES})(?: |$)`);
+  var TRAILING = new RegExp(`(?:^| )(${CODES})$`);
+  var REGION_CODE = /^\d{4,6}(?:-\d{4})?$/;
+  var SHORT_LEADING = /^\d{3} (?=\D)/;
+  var SHORT_TRAILING = /(\D) \d{3}$/;
+  var STREET_WORD = / (?:(?:road|rd|street|st|avenue|ave|boulevard|blvd|drive|dr|lane|ln|highway|hwy|parkway|pkwy)\.?(?: [NSEW]{1,2})?$|(?:rue|avenue|boulevard) )/i;
+  var isRegionCode = (text) => /^[A-Z]{2,3}$/.test(text);
+  var dropRegionCode = (text) => text.replace(/(\p{Ll}\S*)(?: -)? [A-Z]{2,3}$/u, "$1");
+  var hasPostcode = (part) => {
+    const text = normalizeWhitespace(part);
+    return LEADING.test(text) || TRAILING.test(text);
+  };
+  var parsePart = (raw, index, parts) => {
+    const part = normalizeWhitespace(raw);
+    const count = parts.length;
+    const isLast = index === count - 1;
+    const hasLaterCode = parts.slice(index + 1).some(hasPostcode);
+    if (/^\d{3,7} /.test(part) && (hasLaterCode || STREET_WORD.test(part))) {
+      return { text: part, admin: false, street: true };
+    }
+    const leading = LEADING.exec(part);
+    if (leading) {
+      const text = dropRegionCode(part.slice(leading[0].length)).replace(/ \d{1,2}$/, "");
+      return { text, admin: false, street: false };
+    }
+    if (SHORT_LEADING.test(part)) {
+      return { text: part.replace(SHORT_LEADING, ""), admin: false, street: false };
+    }
+    const trailing = TRAILING.exec(part);
+    if (trailing) {
+      const place = part.slice(0, trailing.index);
+      const text = dropRegionCode(place);
+      return { text, admin: text === place && REGION_CODE.test(trailing[1] ?? ""), street: false };
+    }
+    if (index > 0 && isLast && SHORT_TRAILING.test(part)) {
+      return { text: part.replace(SHORT_TRAILING, "$1"), admin: false, street: false };
+    }
+    const street = index === 0 ? count > 1 && /\d/.test(part) : !isLast && /^\d/.test(part);
+    return { text: dropRegionCode(part), admin: false, street };
+  };
+  var parseAddressParts = (parts) => parts.map((part, i) => parsePart(part, i, parts));
+
   // src/google.com/google-travel-links.helpers.ts
   var ADMIN_AREA_WORDS = /(?:^|[^\p{L}])(?:province|provincia|provincie|provinz|provinsi|state|staat|estado|état|region|región|regione|região|regio|county|comté|condado|district|distrito|distretto|bezirk|prefecture|préfecture|präfektur|prefeitura|department|département|departamento|departement|territory|territoire|territorio|território|parish|paroisse|parroquia|freguesia|oblast|voivodeship|regency|kabupaten|kecamatan|governorate|canton|comune|municipality|municipio|municipalité|gemeente)(?!\p{L})/iu;
   var ADMIN_PREFIX = /^(?:kec|kab|kel|desa|kelurahan|kota adm)\.?\s/iu;
   var looksLikeAdminArea = (value) => {
-    return ADMIN_AREA_WORDS.test(value) || ADMIN_PREFIX.test(value) || /^[A-Z]{2,3}$/.test(value.trim());
-  };
-  var UK_POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/;
-  var cleanLocationSegment = (value) => {
-    const segment = normalizeWhitespace(value);
-    if (UK_POSTCODE.test(segment)) {
-      return { text: normalizeWhitespace(segment.replace(UK_POSTCODE, "")), admin: false };
-    }
-    const trailing = /^(.*\D)\s+\d{4,6}(?:-\d{4})?$/.exec(segment);
-    if (trailing)
-      return { text: normalizeWhitespace(trailing[1] ?? ""), admin: true };
-    const leading = /^\d{4,6}(?:-\d{4})?\s+(.*\D.*)$/.exec(segment);
-    if (leading)
-      return { text: normalizeWhitespace(leading[1] ?? ""), admin: false };
-    return { text: segment, admin: false };
+    return ADMIN_AREA_WORDS.test(value) || ADMIN_PREFIX.test(value) || isRegionCode(value);
   };
   var MONTH_MAP = {
     jan: 0,
@@ -965,9 +1013,9 @@
       return { city: "" };
     }
     const last = parts[parts.length - 1] ?? "";
-    const country = parts.length > 1 && !/\d{4,6}\s*$/.test(last) ? last : undefined;
+    const country = parts.length > 1 && !hasPostcode(last) ? last : undefined;
     const localParts = country ? parts.slice(0, -1) : parts;
-    const cleaned = localParts.map(cleanLocationSegment).filter((part) => part.text && !/^\d+$/.test(part.text));
+    const cleaned = parseAddressParts(localParts).filter((part) => /\D/.test(part.text) && !part.street && !isRegionCode(part.text));
     const city = [...cleaned].reverse().find((part) => !part.admin && !looksLikeAdminArea(part.text))?.text ?? cleaned.find((part) => !part.admin)?.text.replace(/^(?:kabupaten|kecamatan|kota|kab\.?|kec\.?)\s+/iu, "") ?? cleaned[cleaned.length - 1]?.text ?? "";
     return {
       city,

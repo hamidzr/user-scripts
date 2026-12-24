@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-body
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-score.user.js
-// @version              0.4.4
+// @version              0.5.1
 // ==/UserScript==
 
 'use strict';
@@ -420,21 +420,26 @@
     return mode === "value" ? lb + priceShift(priceRatio) : lb;
   };
   var computeChildOrder = (children) => {
-    const rowIndexes = children.flatMap((child, i) => child.isRow ? [i] : []);
-    const firstRow = rowIndexes[0] ?? children.length;
-    const ranked = rowIndexes.slice().sort((a, b) => {
+    const sortableIndexes = children.flatMap((child, i) => child.isRow && !child.pinned ? [i] : []);
+    const firstSortable = sortableIndexes[0] ?? children.length;
+    const ranked = sortableIndexes.slice().sort((a, b) => {
       const va = children[a].value;
       const vb = children[b].value;
       if (va === null || vb === null)
         return va === vb ? a - b : va === null ? 1 : -1;
       return vb - va || a - b;
     });
-    const rank = new Map(ranked.map((index, position) => [index, position]));
-    return children.map((child, i) => {
-      if (child.isRow)
-        return rank.get(i);
-      return i < firstRow ? i - firstRow : rowIndexes.length + i;
+    const sortableSet = new Set(sortableIndexes);
+    const sequence = [
+      ...children.flatMap((_, i) => i < firstSortable ? [i] : []),
+      ...ranked,
+      ...children.flatMap((_, i) => i >= firstSortable && !sortableSet.has(i) ? [i] : [])
+    ];
+    const orders = new Array(children.length);
+    sequence.forEach((index, position) => {
+      orders[index] = position;
     });
+    return orders;
   };
   var ORDER_ATTR = "data-lb-sort";
   var FLEX_ATTR = "data-lb-sort-flex";
@@ -531,10 +536,13 @@
       return;
     }
     const rowValues = new Map;
-    cards.forEach(({ card, value }) => {
+    const pinnedRows = new Set;
+    cards.forEach(({ card, value, pinned }) => {
       const row = findRow(card, cardSel);
       if (!row)
         return;
+      if (pinned)
+        pinnedRows.add(row);
       const prev = rowValues.get(row);
       rowValues.set(row, prev === undefined || prev === null ? value : Math.max(prev, value ?? prev));
     });
@@ -545,7 +553,8 @@
       const children = Array.from(container.children);
       const orders = computeChildOrder(children.map((child) => ({
         isRow: rowValues.has(child),
-        value: rowValues.get(child) ?? null
+        value: rowValues.get(child) ?? null,
+        pinned: pinnedRows.has(child)
       })));
       children.forEach((child, i) => setOrder(child, String(orders[i])));
     });
@@ -677,6 +686,12 @@
     return amounts.length ? amounts[amounts.length - 1] : null;
   };
   var isRecord = (value) => typeof value === "object" && value !== null;
+  var EXACT_MATCH_BANNER_SELECTOR = '[data-testid="recovery-hub-banner-only"]';
+  var findExactMatchKeys = (candidates, banner) => {
+    if (!banner)
+      return new Set;
+    return new Set(candidates.filter((candidate) => candidate.isListCard && (candidate.el.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).map((candidate) => candidate.key));
+  };
   var parseMarkerProps = (props) => {
     if (!isRecord(props) || !isRecord(props.data) || props.data.type !== "property")
       return null;
@@ -860,10 +875,15 @@
     const cards = Array.from(document.querySelectorAll(CARD_SELECTOR));
     const parsedCards = cards.map(parseCard).filter((entry) => entry !== null);
     const markers = parseMarkers();
+    const pinnedKeys = findExactMatchKeys(parsedCards.map((entry) => ({
+      el: entry.card,
+      key: entry.key,
+      isListCard: entry.card.matches(LIST_CARD_SELECTOR)
+    })), document.querySelector(EXACT_MATCH_BANNER_SELECTOR));
     const minReviews = readMinReviews(SORT_STORE_KEY);
     const hiddenKeys = new Set;
     const isVisible = (entry) => {
-      const pass = passesMinReviews(entry.reviewCount, minReviews);
+      const pass = pinnedKeys.has(entry.key) || passesMinReviews(entry.reviewCount, minReviews);
       if (!pass)
         hiddenKeys.add(entry.key);
       return pass;
@@ -897,9 +917,9 @@
       ensureListingSortControl(SORT_STORE_KEY, () => processCards());
       setListingHiddenCount(SORT_STORE_KEY, hiddenKeys.size);
     }
-    sortListCards(visibleCards, scoresByKey, ratioByKey);
+    sortListCards(visibleCards, scoresByKey, ratioByKey, pinnedKeys);
   };
-  var sortListCards = (parsedCards, scoresByKey, ratioByKey) => {
+  var sortListCards = (parsedCards, scoresByKey, ratioByKey, pinnedKeys) => {
     if (scoresByKey.size < 2)
       return;
     const mode = readListingSortMode(SORT_STORE_KEY);
@@ -908,7 +928,11 @@
     const sortable = cards.map((card) => {
       const key = keyByCard.get(card);
       const lb = key ? scoresByKey.get(key)?.lb ?? null : null;
-      return { card, value: listingSortValue(lb, key ? ratioByKey.get(key) ?? null : null, mode) };
+      return {
+        card,
+        value: listingSortValue(lb, key ? ratioByKey.get(key) ?? null : null, mode),
+        pinned: key !== undefined && pinnedKeys.has(key)
+      };
     });
     applyListingOrder(sortable, LIST_CARD_SELECTOR, mode);
   };

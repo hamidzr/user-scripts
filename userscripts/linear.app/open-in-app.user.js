@@ -9,38 +9,11 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/linear.app/open-in-app.user.js
-// @version              0.1.2
+// @version              0.1.3
 // ==/UserScript==
 
 'use strict';
 (() => {
-  var __defProp = Object.defineProperty;
-  var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-  var __hasOwnProp = Object.prototype.hasOwnProperty;
-  function __accessProp(key) {
-    return this[key];
-  }
-  var __toCommonJS = (from) => {
-    var entry = (__moduleCache ??= new WeakMap).get(from), desc;
-    if (entry)
-      return entry;
-    entry = __defProp({}, "__esModule", { value: true });
-    if (from && typeof from === "object" || typeof from === "function") {
-      for (var key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(entry, key))
-          __defProp(entry, key, {
-            get: __accessProp.bind(from, key),
-            enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-          });
-    }
-    __moduleCache.set(from, entry);
-    return entry;
-  };
-  var __moduleCache;
-
-  // src/linear.app/open-in-app.user.ts
-  var exports_open_in_app_user = {};
 
   // src/lib/store.ts
   var SESSION_STORAGE_ADAPTER = {
@@ -101,7 +74,7 @@
     return false;
   };
 
-  // src/linear.app/open-in-app.user.ts
+  // src/linear.app/open-in-app.helpers.ts
   var SKIP_FIRST_SEG = new Set([
     "homepage",
     "method",
@@ -110,12 +83,20 @@
     "changelog",
     "customers",
     "integrations",
+    "legal",
     "pricing",
     "security",
     "contact",
     "careers",
     "now",
     "docs",
+    "data",
+    "developers",
+    "enablement",
+    "learn",
+    "quality",
+    "releases",
+    "switch",
     "login",
     "signup",
     "logout",
@@ -130,7 +111,6 @@
     "download",
     "desktop"
   ]);
-  var SESSION_KEY = "linear-open-in-app:redirected";
   var shouldRedirect = (url) => {
     if (url.searchParams.get("web") === "1")
       return false;
@@ -144,6 +124,9 @@
     return true;
   };
   var toAppUrl = (url) => `linear://${url.host}${url.pathname}${url.search}${url.hash}`;
+
+  // src/linear.app/open-in-app.user.ts
+  var SESSION_KEY = "linear-open-in-app:redirected";
   var url = new URL(window.location.href);
   if (shouldRedirect(url)) {
     const already = readTextStore(SESSION_KEY, "", { adapters: [SESSION_STORAGE_ADAPTER] }) === url.href;

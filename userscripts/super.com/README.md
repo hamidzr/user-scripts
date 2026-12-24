@@ -4,7 +4,7 @@ Makes Super.com hotel search easier to read by showing total stay prices instead
 
 ## What it does
 
-- replaces the nightly price on map pins with the total stay price
+- replaces the nightly price on map pins with the total stay price, or a price range when hotels at that nightly price have different totals
 - bolds the total price on list cards and dims the nightly rate
 - bolds the total price on hotel detail rate cards and hides the "total savings" row
 - collapses the strikethrough and nightly lines on detail price cards until you hover

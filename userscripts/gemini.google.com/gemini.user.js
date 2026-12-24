@@ -13,7 +13,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/gemini.google.com/gemini.user.js
-// @version              1.8.0
+// @version              1.9.2
 // ==/UserScript==
 
 'use strict';
@@ -308,12 +308,16 @@
   var THINKING_ITEM_SEL = 'gem-menu-item[value="thinking_level"]';
   var SEND_BTN_SEL = 'button[aria-label="Send message"]';
   var KEY_ENABLED = "autoSwitchEnabled";
+  var KEY_FOCUS_ENABLED = "autoFocusEnabled";
   var KEY_PATTERN = "modelPatternV2";
   var DEFAULT_PATTERN = "Neon";
   var THINKING_LEVEL = "Medium";
   var PICKER_TIMEOUT_MS = 180000;
+  var MENU_CLOSE_MS = 1000;
+  var LATE_FOCUS_MS = 1000;
   var usage = createBrowserUsage();
   var isAutoSwitchEnabled = () => GM_getValue(KEY_ENABLED, "1") !== "0";
+  var isAutoFocusEnabled = () => GM_getValue(KEY_FOCUS_ENABLED, "1") !== "0";
   var getModelPattern = () => GM_getValue(KEY_PATTERN, DEFAULT_PATTERN);
   var registerMenuCommands = () => {
     const updateToggleLabel = () => {
@@ -322,10 +326,16 @@
         GM_setValue(KEY_ENABLED, on ? "0" : "1");
         registerMenuCommands();
         if (!on)
-          selectModel();
+          selectModel({ force: true });
       });
     };
     updateToggleLabel();
+    GM_registerMenuCommand(`Auto-focus editor: ${isAutoFocusEnabled() ? "ON (click to disable)" : "OFF (click to enable)"}`, () => {
+      GM_setValue(KEY_FOCUS_ENABLED, isAutoFocusEnabled() ? "0" : "1");
+      registerMenuCommands();
+      if (isAutoFocusEnabled())
+        focusEditor();
+    });
     GM_registerMenuCommand("Set model pattern (regex)...", () => {
       const current = getModelPattern();
       const input = prompt("Model name regex (e.g. Neon, Hydrogen, Carbon):", current);
@@ -341,7 +351,8 @@
         return;
       }
       GM_setValue(KEY_PATTERN, trimmed);
-      selectModel();
+      if (isAutoSwitchEnabled())
+        selectModel({ force: true });
     });
     registerUsageMenu(usage);
   };
@@ -368,6 +379,8 @@
   var hasThinkingLevel = (modeBtn, level) => (modeBtn.getAttribute("aria-label") ?? "").trim().endsWith(` ${level}`);
   var isMenuOpen = (modeBtn) => modeBtn.getAttribute("aria-expanded") === "true";
   var focusEditor = () => {
+    if (!isAutoFocusEnabled())
+      return;
     const editor = document.querySelector(EDITOR_SEL);
     if (!editor || document.activeElement === editor)
       return;
@@ -379,21 +392,122 @@
   var getSearchButton = () => {
     return document.querySelector(SEARCH_SEL);
   };
-  var isNewChatPath = (path) => path === "/app" || path === "/app/" || path === "/";
+  var isFirstMessageMove = (from, to) => from === "/" || to.startsWith(`${from.replace(/\/$/, "")}/`);
+  var focusEditorOnReturn = () => {
+    if (document.activeElement?.matches('input, textarea, [contenteditable="true"]'))
+      return;
+    focusEditor();
+  };
   var loadId = 0;
-  var selectThinkingLevel = async (modeBtn) => {
-    await pollUntil(() => isMenuOpen(modeBtn) ? null : true, 2000);
-    modeBtn.click();
+  var userEditedEditor = false;
+  var userTouchedPicker = false;
+  var held = null;
+  var typeIntoEditor = (keys) => {
+    const editor = document.querySelector(EDITOR_SEL);
+    if (!editor || !keys.text)
+      return;
+    const { text } = keys;
+    keys.text = "";
+    focusEnd(editor);
+    if (document.execCommand?.("insertText", false, text))
+      return;
+    (editor.lastElementChild ?? editor).append(text);
+  };
+  var isInTextField = (e) => !!e.target?.closest?.('input, textarea, [contenteditable="true"]');
+  var isTextKey = (e) => {
+    if (e.key.length !== 1 || e.metaKey)
+      return false;
+    if (e.getModifierState("AltGraph"))
+      return true;
+    return !e.ctrlKey && (!e.altKey || !/^[a-z\d]$/i.test(e.key));
+  };
+  var holdText = (e, keys, text) => {
+    keys.text = text;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    userEditedEditor = true;
+    if (!keys.menuOpen)
+      typeIntoEditor(keys);
+  };
+  document.addEventListener("keydown", (e) => {
+    if (!held || e.isComposing || isInTextField(e))
+      return;
+    const { text } = held;
+    if (isTextKey(e))
+      holdText(e, held, text + e.key);
+    else if (!text || e.ctrlKey || e.metaKey || e.altKey)
+      return;
+    else if (e.key === "Backspace")
+      holdText(e, held, text.slice(0, -1));
+    else if (e.key === "Enter")
+      holdText(e, held, e.shiftKey ? `${text}
+` : text);
+  }, true);
+  document.addEventListener("paste", (e) => {
+    if (!held || isInTextField(e))
+      return;
+    const pasted = e.clipboardData?.getData("text/plain");
+    if (pasted)
+      holdText(e, held, held.text + pasted);
+  }, true);
+  var PICKER_SEL = `${MODE_BTN_SEL}, ${MODEL_OPTION_SEL}, ${THINKING_ITEM_SEL}, gem-menu-item`;
+  document.addEventListener("keydown", (e) => {
+    const target = e.target;
+    if (target?.closest?.(EDITOR_SEL))
+      userEditedEditor = true;
+    if (target?.closest?.(PICKER_SEL))
+      userTouchedPicker = true;
+  }, true);
+  document.addEventListener("input", (e) => {
+    if (e.target?.closest?.(EDITOR_SEL))
+      userEditedEditor = true;
+  }, true);
+  document.addEventListener("pointerdown", (e) => {
+    const target = e.target;
+    if (target?.closest?.(EDITOR_SEL))
+      userEditedEditor = true;
+    if (target?.closest?.(PICKER_SEL))
+      userTouchedPicker = true;
+  }, true);
+  var openScriptPicker = (picker) => {
+    picker.modeBtn.click();
+    picker.opened = true;
+  };
+  var closeScriptPicker = (picker) => {
+    if (picker?.opened && isMenuOpen(picker.modeBtn))
+      picker.modeBtn.click();
+    if (picker)
+      picker.opened = false;
+  };
+  var waitForMenuClose = async (picker) => {
+    await pollUntil(() => isMenuOpen(picker.modeBtn) ? null : true, MENU_CLOSE_MS);
+    picker.opened = false;
+  };
+  var selectThinkingLevel = async (picker, shouldAbort) => {
+    const { modeBtn } = picker;
+    if (shouldAbort() || isMenuOpen(modeBtn))
+      return;
+    openScriptPicker(picker);
     const option = await pollUntil(() => findThinkingOption(THINKING_LEVEL), 3000);
+    if (shouldAbort()) {
+      closeScriptPicker(picker);
+      return;
+    }
     if (option.classList.contains("selected"))
       modeBtn.click();
     else
       option.click();
+    await waitForMenuClose(picker);
   };
-  var selectModel = async () => {
+  var selectModel = async (opts) => {
     const id = ++loadId;
     const isStale = () => id !== loadId;
-    const autoSwitch = isAutoSwitchEnabled();
+    userEditedEditor = false;
+    userTouchedPicker = false;
+    if (!isAutoSwitchEnabled())
+      return;
+    const force = opts?.force ?? false;
+    const shouldAbort = () => isStale() || userTouchedPicker || !force && (userEditedEditor || !!document.querySelector(EDITOR_SEL)?.textContent?.trim());
     const pattern = (() => {
       try {
         return new RegExp(getModelPattern(), "i");
@@ -401,42 +515,79 @@
         return new RegExp(DEFAULT_PATTERN, "i");
       }
     })();
-    let modeBtn = null;
+    let picker = null;
+    let editor = null;
+    let savedNodes = [];
+    let hadFocus = false;
+    let keys = null;
+    const restoreEditor = () => {
+      const el = editor;
+      if (!el)
+        return;
+      const restoreFocus = hadFocus || userEditedEditor;
+      requestAnimationFrame(() => {
+        if (savedNodes.length && !el.textContent?.trim())
+          el.replaceChildren(...savedNodes);
+        if (restoreFocus)
+          focusEnd(el);
+        if (!keys)
+          return;
+        keys.menuOpen = false;
+        typeIntoEditor(keys);
+        setTimeout(() => {
+          if (held !== keys)
+            return;
+          held = null;
+          const stolen = document.activeElement?.closest(MODE_BTN_SEL);
+          if (stolen && !userTouchedPicker)
+            focusEnd(el);
+        }, LATE_FOCUS_MS);
+      });
+    };
     try {
       await waitForEl(MODE_BTN_SEL, PICKER_TIMEOUT_MS);
-      modeBtn = await pollUntil(() => {
+      const modeBtn = await pollUntil(() => {
         const btn = document.querySelector(MODE_BTN_SEL);
         return btn?.textContent?.trim() ? btn : null;
       }, 5000);
-      if (isStale())
+      if (shouldAbort())
         return;
-      const needsModel = autoSwitch && !pattern.test(modeBtn.textContent?.trim() ?? "");
+      const needsModel = !pattern.test(modeBtn.textContent?.trim() ?? "");
       const needsThinking = !hasThinkingLevel(modeBtn, THINKING_LEVEL);
       if (!needsModel && !needsThinking)
         return;
-      const editor = document.querySelector(EDITOR_SEL);
-      const savedHTML = editor?.innerHTML ?? "";
-      const hadFocus = document.activeElement === editor;
+      if (isMenuOpen(modeBtn))
+        return;
+      editor = document.querySelector(EDITOR_SEL);
+      if (editor?.textContent?.trim()) {
+        savedNodes = Array.from(editor.childNodes, (node) => node.cloneNode(true));
+      }
+      hadFocus = !!editor && document.activeElement === editor;
+      picker = { modeBtn, opened: false };
+      if (hadFocus)
+        held = keys = { text: "", menuOpen: true };
       if (needsModel) {
-        modeBtn.click();
+        openScriptPicker(picker);
         const targetOption = await pollUntil(() => findModelOption(pattern), 3000);
+        if (shouldAbort()) {
+          closeScriptPicker(picker);
+          restoreEditor();
+          return;
+        }
         targetOption.click();
+        await waitForMenuClose(picker);
       }
-      if (needsThinking && !isStale())
-        await selectThinkingLevel(modeBtn);
+      if (needsThinking && !shouldAbort())
+        await selectThinkingLevel(picker, shouldAbort);
+      if (shouldAbort()) {
+        restoreEditor();
+        return;
+      }
       usage.trackAction();
-      if (editor && (savedHTML || hadFocus)) {
-        requestAnimationFrame(() => {
-          if (savedHTML && !editor.textContent?.trim()) {
-            editor.innerHTML = savedHTML;
-          }
-          if (hadFocus)
-            focusEnd(editor);
-        });
-      }
+      restoreEditor();
     } catch {
-      if (modeBtn && isMenuOpen(modeBtn))
-        modeBtn.click();
+      closeScriptPicker(picker);
+      restoreEditor();
     }
   };
   var lastPath = window.location.pathname;
@@ -464,12 +615,12 @@
     lastPath = path;
     const sentHere = sentFromPath === prev;
     sentFromPath = null;
-    if (sentHere && isNewChatPath(prev))
+    if (sentHere && isFirstMessageMove(prev, path))
       return;
     selectModel();
   };
   registerMenuCommands();
-  window.addEventListener("focus", focusEditor);
+  window.addEventListener("focus", focusEditorOnReturn);
   bindCtrlNToClick(getNewChatLink);
   bindShortcutToClick(getSearchButton, { key: "f", ctrlKey: true });
   watchLocationChange(onLocationChange, { debounceMs: 300 });

@@ -11,7 +11,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/super.com/super-com.user.js
-// @version              1.0.15
+// @version              1.0.16
 // ==/UserScript==
 
 'use strict';
@@ -139,6 +139,7 @@
   };
 
   // src/lib/text.ts
+  var escapeHtml = (text) => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
   var safeDecodeURIComponent = (text) => {
     try {
       return decodeURIComponent(text);
@@ -407,7 +408,12 @@
     return `https://www.google.com/search?${params.toString()}`;
   };
   var getAreaSearchText = (ctx) => {
-    return getFallbackDestination(ctx) || cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
+    if (cleanPart(ctx.city))
+      return getFallbackDestination(ctx);
+    if (cleanPart(ctx.country)) {
+      return joinParts([cleanPart(ctx.neighborhood) || ctx.propertyName, ctx.country], ", ");
+    }
+    return cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
   };
   var slugifyAirbnbDestination = (destination) => {
     const slug = destination.split(",").map((part) => part.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-")).filter(Boolean).join("--");
@@ -1020,6 +1026,59 @@
     return `/travel/regions/0/cities/${opts.countryCode}/${slug || "hotels"}-hotels?${query}`;
   };
 
+  // src/super.com/super-com-totals.ts
+  var parseAmount = (text) => {
+    const match = text.match(/\d[\d,]*(?:\.\d+)?/);
+    return match ? Number(match[0].replace(/,/g, "")) : null;
+  };
+  var addTotal = (totals, nightly, total) => {
+    if (!Number.isFinite(nightly) || !Number.isFinite(total))
+      return;
+    const key = Math.round(nightly);
+    const rounded = Math.round(total);
+    const range = totals.get(key);
+    totals.set(key, {
+      min: Math.min(range?.min ?? rounded, rounded),
+      max: Math.max(range?.max ?? rounded, rounded)
+    });
+  };
+  var formatRange = ({ min, max }) => min === max ? `$${min} total` : `$${min}-$${max} total`;
+  var getRequestId = (url) => url.match(/\/requests\/([^/?#]+)/)?.[1] ?? "";
+  var mapTotals = new Map;
+  var lastMapKey = "";
+  var listTotals = new Map;
+  var listKey = "";
+  var getListTotals = () => {
+    const params = new URLSearchParams(location.search);
+    const search = ["checkin_at", "checkout_at", "num_adults", "children", "num_rooms"].map((name) => params.get(name));
+    const key = [location.pathname, ...search].join("|");
+    if (key !== listKey) {
+      listKey = key;
+      listTotals = new Map;
+    }
+    return listTotals;
+  };
+  var addListTotal = (nightly, total) => addTotal(getListTotals(), nightly, total);
+  var addMapTotals = (mapviewUrl, entries) => {
+    const key = getRequestId(mapviewUrl);
+    const totals = mapTotals.get(key) ?? new Map;
+    entries.forEach(({ nightly, total }) => addTotal(totals, nightly, total));
+    mapTotals.set(key, totals);
+    lastMapKey = key;
+  };
+  var getStayTotal = (nightly) => {
+    const key = Math.round(nightly);
+    const listRange = getListTotals().get(key);
+    const mapKey = getRequestId(location.pathname) || (listRange ? "" : lastMapKey);
+    const ranges = [listRange, mapTotals.get(mapKey)?.get(key)].filter((range) => range !== undefined);
+    if (!ranges.length)
+      return null;
+    return formatRange({
+      min: Math.min(...ranges.map((range) => range.min)),
+      max: Math.max(...ranges.map((range) => range.max))
+    });
+  };
+
   // src/super.com/super-com.user.ts
   var SUPER_LINKS_STYLE_ID = "sc-search-links-style";
   var SUPER_LINKS_BAR_ID = "sc-search-links-bar";
@@ -1036,7 +1095,6 @@
     padding: "4px 10px",
     transition: "border-color 0.15s, background 0.15s"
   });
-  var priceMap = {};
   var lookupStartedKey = "";
   var getCookie = (name) => {
     const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
@@ -1164,7 +1222,7 @@
       const res = await _fetch(...args);
       const url = typeof args[0] === "string" ? args[0] : args[0]?.url ?? "";
       if (url.includes("/recommender/") && url.includes("/mapview")) {
-        res.clone().json().then(parseMapviewResponse).catch(() => {});
+        res.clone().json().then((data) => parseMapviewResponse(data, url)).catch(() => {});
       }
       return res;
     };
@@ -1174,24 +1232,22 @@
       if (urlStr.includes("/recommender/") && urlStr.includes("/mapview")) {
         this.addEventListener("load", () => {
           try {
-            parseMapviewResponse(JSON.parse(this.responseText));
+            parseMapviewResponse(JSON.parse(this.responseText), urlStr);
           } catch (_e) {}
         });
       }
       return _open.apply(this, [method, url, ...rest]);
     };
   };
-  var parseMapviewResponse = (data) => {
+  var parseMapviewResponse = (data, url) => {
     const results = !Array.isArray(data) ? data?.query_results ?? [] : data;
-    results.forEach((item) => {
+    const entries = results.flatMap((item) => {
       const rate = item?.rate ?? item;
       const nightly = rate?.nightly_price_before_tax ?? rate?.nightly_rate ?? rate?.snaptravel_rate;
       const total = rate?.nightly_total_price ?? rate?.total_price ?? rate?.snaptravel_total_rate;
-      if (nightly != null && total != null) {
-        const key = String(Math.round(Number(nightly)));
-        priceMap[key] = { total: Number(total), display: `$${Math.round(Number(total))} total` };
-      }
+      return nightly != null && total != null ? [{ nightly: Number(nightly), total: Number(total) }] : [];
     });
+    addMapTotals(url, entries);
     refreshMapPins();
   };
   var runEnhancements = () => {
@@ -1211,35 +1267,44 @@
     superObserver.observe(document.body, { childList: true, subtree: true });
     runEnhancements();
   };
-  var mapFetched = false;
+  var fetchedRequestId = "";
   var maybeInjectMapButton = () => {
-    if (mapFetched)
-      return;
     const match = location.pathname.match(/\/travel\/requests\/([^/]+)\/mapview/);
-    if (!match)
+    if (!match || match[1] === fetchedRequestId)
       return;
-    mapFetched = true;
-    fetch(`/travel/recommender/requests/${match[1]}/mapview?user_properties=`).then((r) => r.ok ? r.json() : Promise.reject(r.status)).then(parseMapviewResponse).catch(() => {});
+    fetchedRequestId = match[1];
+    fetch(`/travel/recommender/requests/${match[1]}/mapview?user_properties=`).catch(() => {});
   };
   var refreshMapPins = () => {
-    if (!Object.keys(priceMap).length)
-      return;
     document.querySelectorAll('[data-test-id="price-tag"]').forEach((pin) => {
-      if (pin.dataset.scEnhanced)
-        return;
       const span = pin.querySelector("span");
       if (!span)
         return;
-      const match = span.textContent?.match(/[\d,]+/);
-      if (!match)
+      const text = span.textContent ?? "";
+      const isOurs = pin.dataset.scTotal === text;
+      const nightly = isOurs ? Number(pin.dataset.scNightly) : parseAmount(text);
+      if (nightly === null)
         return;
-      const nightly = String(Math.round(Number(match[0].replace(",", ""))));
-      const info = priceMap[nightly];
-      if (!info)
+      const total = getStayTotal(nightly);
+      if (total === null) {
+        if (pin.dataset.scTotal === undefined)
+          return;
+        if (isOurs)
+          span.textContent = pin.dataset.scText ?? "";
+        delete pin.dataset.scText;
+        delete pin.dataset.scTotal;
+        delete pin.dataset.scNightly;
+        pin.removeAttribute("title");
         return;
-      span.textContent = info.display;
-      pin.dataset.scEnhanced = "1";
-      pin.title = `Nightly: $${nightly} — ${info.display} incl. taxes & fees`;
+      }
+      if (total === text)
+        return;
+      if (!isOurs)
+        pin.dataset.scText = text;
+      span.textContent = total;
+      pin.dataset.scTotal = total;
+      pin.dataset.scNightly = String(nightly);
+      pin.title = `Nightly: $${nightly} — ${total} incl. taxes & fees`;
     });
   };
   var enhanceListCards = () => {
@@ -1251,32 +1316,23 @@
       el.style.opacity = "0.4";
     });
     document.querySelectorAll('[data-test-id="hco-card-snaptravel-total-rate"]').forEach((el) => {
-      if (el.dataset.scEnhanced)
-        return;
-      el.dataset.scEnhanced = "1";
       const text = el.textContent ?? "";
+      if (el.dataset.scEnhanced === text)
+        return;
       const match = text.match(/^(\$[\d,]+(?:\.\d+)?)\s*(.*)/s);
       if (match) {
-        el.innerHTML = `<strong style="font-weight:700;color:#111;font-size:1rem;">${match[1]}</strong> <span style="opacity:0.8;">${match[2]}</span>`;
+        el.innerHTML = `<strong style="font-weight:700;color:#111;font-size:1rem;">${match[1]}</strong> <span style="opacity:0.8;">${escapeHtml(match[2])}</span>`;
       } else {
         el.style.fontWeight = "700";
       }
+      el.dataset.scEnhanced = el.textContent ?? "";
       const nightlyEl = el.parentElement && el.parentElement.querySelector('[data-test-id="hco-card-snaptravel-rate"]');
       if (!nightlyEl)
         return;
-      const nightlyMatch = nightlyEl.textContent?.match(/[\d,]+/);
-      const totalMatch = text.match(/[\d,]+/);
-      if (!nightlyMatch || !totalMatch)
-        return;
-      const nightly = String(Math.round(Number(nightlyMatch[0].replace(/,/g, ""))));
-      const total = Math.round(Number(totalMatch[0].replace(/,/g, "")));
-      priceMap[nightly] = { total, display: `$${total} total` };
-      document.querySelectorAll(`[data-test-id="price-tag"][title*="Nightly: $${nightly}"]`).forEach((pin) => {
-        const span = pin.querySelector("span");
-        if (span)
-          span.textContent = `$${total} total`;
-        pin.title = `Nightly: $${nightly} — $${total} total incl. taxes & fees`;
-      });
+      const nightly = parseAmount(nightlyEl.textContent ?? "");
+      const total = parseAmount(text);
+      if (nightly !== null && total !== null)
+        addListTotal(nightly, total);
     });
   };
   var enhanceDetailPrices = () => {
@@ -1288,7 +1344,7 @@
       if (!m)
         return;
       el.dataset.scEnhanced = "1";
-      el.innerHTML = `<strong style="font-weight:700;color:#111;font-size:1.05rem;">${m[1]}</strong>` + ` <span style="opacity:0.75;font-size:0.85rem;">${m[2]}</span>`;
+      el.innerHTML = `<strong style="font-weight:700;color:#111;font-size:1.05rem;">${m[1]}</strong>` + ` <span style="opacity:0.75;font-size:0.85rem;">${escapeHtml(m[2])}</span>`;
     });
     document.querySelectorAll("h6").forEach((el) => {
       if (el.dataset.scEnhanced)

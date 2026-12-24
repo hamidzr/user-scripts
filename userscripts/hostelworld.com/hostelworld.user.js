@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld.user.js
-// @version              2.3.8
+// @version              2.3.9
 // ==/UserScript==
 
 'use strict';
@@ -327,7 +327,12 @@
     return `https://www.google.com/search?${params.toString()}`;
   };
   var getAreaSearchText = (ctx) => {
-    return getFallbackDestination(ctx) || cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
+    if (cleanPart(ctx.city))
+      return getFallbackDestination(ctx);
+    if (cleanPart(ctx.country)) {
+      return joinParts([cleanPart(ctx.neighborhood) || ctx.propertyName, ctx.country], ", ");
+    }
+    return cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
   };
   var slugifyAirbnbDestination = (destination) => {
     const slug = destination.split(",").map((part) => part.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-")).filter(Boolean).join("--");
@@ -1342,21 +1347,26 @@
     return mode === "value" ? lb + priceShift(priceRatio) : lb;
   };
   var computeChildOrder = (children) => {
-    const rowIndexes = children.flatMap((child, i) => child.isRow ? [i] : []);
-    const firstRow = rowIndexes[0] ?? children.length;
-    const ranked = rowIndexes.slice().sort((a, b) => {
+    const sortableIndexes = children.flatMap((child, i) => child.isRow && !child.pinned ? [i] : []);
+    const firstSortable = sortableIndexes[0] ?? children.length;
+    const ranked = sortableIndexes.slice().sort((a, b) => {
       const va = children[a].value;
       const vb = children[b].value;
       if (va === null || vb === null)
         return va === vb ? a - b : va === null ? 1 : -1;
       return vb - va || a - b;
     });
-    const rank = new Map(ranked.map((index, position) => [index, position]));
-    return children.map((child, i) => {
-      if (child.isRow)
-        return rank.get(i);
-      return i < firstRow ? i - firstRow : rowIndexes.length + i;
+    const sortableSet = new Set(sortableIndexes);
+    const sequence = [
+      ...children.flatMap((_, i) => i < firstSortable ? [i] : []),
+      ...ranked,
+      ...children.flatMap((_, i) => i >= firstSortable && !sortableSet.has(i) ? [i] : [])
+    ];
+    const orders = new Array(children.length);
+    sequence.forEach((index, position) => {
+      orders[index] = position;
     });
+    return orders;
   };
   var ORDER_ATTR = "data-lb-sort";
   var FLEX_ATTR = "data-lb-sort-flex";
@@ -1453,10 +1463,13 @@
       return;
     }
     const rowValues = new Map;
-    cards.forEach(({ card, value }) => {
+    const pinnedRows = new Set;
+    cards.forEach(({ card, value, pinned }) => {
       const row = findRow(card, cardSel);
       if (!row)
         return;
+      if (pinned)
+        pinnedRows.add(row);
       const prev = rowValues.get(row);
       rowValues.set(row, prev === undefined || prev === null ? value : Math.max(prev, value ?? prev));
     });
@@ -1467,7 +1480,8 @@
       const children = Array.from(container.children);
       const orders = computeChildOrder(children.map((child) => ({
         isRow: rowValues.has(child),
-        value: rowValues.get(child) ?? null
+        value: rowValues.get(child) ?? null,
+        pinned: pinnedRows.has(child)
       })));
       children.forEach((child, i) => setOrder(child, String(orders[i])));
     });
@@ -1537,6 +1551,9 @@
     hiddenCount.className = "lb-listing-hidden";
     label.append("Min reviews", minInput, hiddenCount);
     document.body.appendChild(label);
+  };
+  var removeListingSortControl = (storeKey) => {
+    document.getElementById(`${storeKey}-control`)?.remove();
   };
   var setListingHiddenCount = (storeKey, count) => {
     const el = document.getElementById(`${storeKey}-control-min-reviews-hidden`);
@@ -1651,6 +1668,8 @@
     if (byKey.size >= 1) {
       ensureListingSortControl(SORT_STORE_KEY, scoreCards);
       setListingHiddenCount(SORT_STORE_KEY, failingKeys.size);
+    } else {
+      removeListingSortControl(SORT_STORE_KEY);
     }
     if (scores.length < 2)
       return;
@@ -1885,7 +1904,7 @@
         <span class="hw-rv-score" style="background:${color}">${(score / 10).toFixed(1)}</span>
         <span class="hw-rv-nick">${escapeHtml(nick)}</span>
         ${nat ? `<span class="hw-rv-nat">${escapeHtml(nat)}</span>` : ""}
-        <span class="hw-rv-date">${date}</span>
+        <span class="hw-rv-date">${escapeHtml(date)}</span>
       </div>
       <div class="hw-rv-text">${body}</div>
     </div>
@@ -1964,6 +1983,12 @@
       if (progressFillEl)
         progressFillEl.style.width = "100%";
     }
+  };
+  var clearReviews = () => {
+    hwState.reviews = [];
+    hwState.loadedPages = 0;
+    hwState.totalPages = 0;
+    applyFilter();
   };
   var loadAllReviews = async (propId) => {
     if (hwState.loading)
@@ -2048,20 +2073,19 @@
     });
     panel.querySelector("#hw-rs-al").addEventListener("change", (e) => {
       hwState.allLanguages = e.target.checked;
-      hwState.reviews = [];
-      hwState.loadedPages = 0;
-      hwState.totalPages = 0;
-      applyFilter();
+      const reload = hwState.loading || hwState.reviews.length > 0;
+      loadGenerations.invalidate();
+      hwState.loading = false;
+      clearReviews();
+      if (reload)
+        loadAllReviews(propId);
     });
     panel.querySelector(".hw-rs-sort").addEventListener("change", (e) => {
       hwState.sortBy = e.target.value;
       applyFilter();
     });
     loadBtnEl.addEventListener("click", () => {
-      hwState.reviews = [];
-      hwState.loadedPages = 0;
-      hwState.totalPages = 0;
-      applyFilter();
+      clearReviews();
       loadAllReviews(propId);
     });
     document.body.appendChild(panel);
@@ -2141,6 +2165,17 @@
     bar.dataset.hwRefreshBound = "true";
     ["mouseover", "focusin", "click"].forEach((type) => bar.addEventListener(type, () => refreshBarLinks(bar), true));
   };
+  var panelPropId = null;
+  var wantsReviews = false;
+  var openForReviewsUrl = (panel, propId) => {
+    const wanted = wantsReviews;
+    wantsReviews = window.location.search.includes("display=reviews");
+    if (!wantsReviews || wanted)
+      return;
+    panel.classList.add("open");
+    if (!hwState.reviews.length)
+      loadAllReviews(propId);
+  };
   var isDetailPage = () => isHostelworldPropertyPath(window.location.pathname);
   var hwInit = () => {
     if (!isDetailPage())
@@ -2156,13 +2191,19 @@
     const panel = buildPanel(propId);
     buildToggleButton(panel);
     buildSearchBar();
-    if (window.location.search.includes("display=reviews")) {
-      panel.classList.add("open");
-      loadAllReviews(propId);
-    }
+    panelPropId = propId;
+    wantsReviews = false;
+    openForReviewsUrl(panel, propId);
   };
   var hwBootstrap = () => {
     watchLocationChange(() => {
+      const panel = document.getElementById(PANEL_ID);
+      const propId = getPropertyId();
+      if (panel && propId && propId === panelPropId && isDetailPage()) {
+        buildSearchBar();
+        openForReviewsUrl(panel, propId);
+        return;
+      }
       document.getElementById(BTN_ID)?.remove();
       document.getElementById(PANEL_ID)?.remove();
       document.getElementById(SEARCH_BAR_ID)?.remove();

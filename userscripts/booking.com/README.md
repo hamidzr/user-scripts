@@ -12,6 +12,7 @@ Adds a review-aware score pill to each result on Booking.com search pages.
 - also marks every priced map pin with a score pill, using the rating and review count Booking already sends for that pin, so no extra requests (grey pins for properties unavailable on your dates get none)
 - adds a **Sort by** control at the bottom left: Site order (default), Score, or Score + price, which nudges the score up for results cheaper than the page median and down for pricier ones, capped so price never outweighs quality
 - adds a **Min reviews** input next to Sort by: results with fewer reviews are hidden from the list and the map pins and left out of scoring and sorting, so a thinly reviewed place cannot crowd the page; clear it to bring them back, and the control shows how many are hidden
+- when you searched for one property by name, that property keeps its score pill and stays on top: sorting and the min-reviews filter apply only to the "Looking for more options?" alternatives below it
 - re-scores as you scroll, filter, or load more results
 
 ![Booking Listing Score pill on a search result](./demo/booking-score-card.jpg)

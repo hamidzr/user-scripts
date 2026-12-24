@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/kiwi.com/kiwi-saved-searches.user.js
-// @version              0.4.3
+// @version              0.4.4
 // ==/UserScript==
 
 'use strict';
@@ -981,10 +981,13 @@
   };
   var ui = {
     editingId: null,
+    editingText: null,
     pendingName: "",
+    pendingTrip: "",
     undo: null
   };
   var lastSignature = "";
+  var isRebuilding = false;
   var cleanLabel = (value) => {
     return (value ?? "").replace(/[\u200e\u200f]/g, "").replace(/\s+/g, " ").replace(/^(From|To)\s+/i, "").trim();
   };
@@ -1113,6 +1116,11 @@
       window.clearTimeout(ui.undo.timer);
     ui.undo = null;
   };
+  var setEditing = (id) => {
+    ui.editingId = id;
+    ui.editingText = null;
+  };
+  var getTripKey = (draft) => JSON.stringify([draft.originSlug, draft.destinationSlugs, draft.outboundDate]);
   var saveCurrent = (draft) => {
     const name = ui.pendingName.trim() || draft.name;
     ui.pendingName = "";
@@ -1130,7 +1138,7 @@
   };
   var renameSavedSearch = (search, value) => {
     const name = value.trim();
-    ui.editingId = null;
+    setEditing(null);
     if (name && name !== search.name) {
       writeSavedSearches(readSavedSearches().map((item) => {
         if (item.id !== search.id)
@@ -1187,6 +1195,11 @@
     return createElement("span", { className: "ks-row-sub" }, parts.map((part) => createElement("span", {}, [part])));
   };
   var buildCurrentCard = (draft) => {
+    const tripKey = getTripKey(draft);
+    if (ui.pendingTrip !== tripKey) {
+      ui.pendingTrip = tripKey;
+      ui.pendingName = "";
+    }
     const input = createElement("input", {
       className: "ks-name-input",
       type: "text",
@@ -1215,13 +1228,17 @@
     ]);
   };
   var buildRenameRow = (search) => {
+    const typed = ui.editingText;
     const input = createElement("input", {
       className: "ks-name-input",
       type: "text",
       ariaLabel: "Rename saved search",
-      value: hasCustomName(search) ? search.name : "",
+      value: typed ?? (hasCustomName(search) ? search.name : ""),
       placeholder: describeRoute(search),
       maxLength: 80
+    });
+    input.addEventListener("input", () => {
+      ui.editingText = input.value;
     });
     let done = false;
     const finish = (value) => {
@@ -1238,10 +1255,16 @@
         finish("");
       }
     });
-    input.addEventListener("blur", () => finish(input.value));
+    input.addEventListener("blur", () => {
+      if (!isRebuilding)
+        finish(input.value);
+    });
     window.setTimeout(() => {
       input.focus();
-      input.select();
+      if (typed === null)
+        input.select();
+      else
+        input.setSelectionRange(typed.length, typed.length);
     }, 0);
     return createElement("div", { className: "ks-row" }, [
       createElement("div", { className: "ks-rename" }, [input])
@@ -1273,7 +1296,7 @@
       actions.appendChild(makeIconButton(ICONS.update, "Replace with the current search", "", () => updateSavedSearch(search, draft)));
     }
     actions.appendChild(makeIconButton(ICONS.rename, "Rename", "", () => {
-      ui.editingId = search.id;
+      setEditing(search.id);
       render();
     }));
     actions.appendChild(makeIconButton(ICONS.link, "Copy link", "", (btn) => {
@@ -1293,7 +1316,7 @@
     return createElement("div", { className: classes.filter(Boolean).join(" ") }, [main, actions]);
   };
   var closePanel = () => {
-    ui.editingId = null;
+    setEditing(null);
     setOpen(false);
     render();
     document.querySelector(`#${ROOT_ID} .ks-toggle`)?.focus();
@@ -1385,6 +1408,8 @@
     injectCSS(STYLE_ID, kiwi_saved_searches_default);
     const root = ensureRoot();
     const open = isOpen();
+    if (!open)
+      setEditing(null);
     const saved = readSavedSearches();
     const draft = open ? getCurrentDraft() : null;
     const signature = JSON.stringify([
@@ -1398,7 +1423,9 @@
     if (signature === lastSignature)
       return;
     lastSignature = signature;
+    isRebuilding = true;
     root.replaceChildren(open ? buildPanel(saved, draft) : buildToggle(saved.length));
+    isRebuilding = false;
     applyLayout(root);
   }
   var main = () => {

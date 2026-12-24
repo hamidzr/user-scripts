@@ -17,7 +17,8 @@ Reorders pull request status checks so failures and in-progress items appear fir
 Adds per-pull-request additions and deletions next to links in pull request lists.
 
 - shows `+additions -deletions` after each pull request link in the list view
-- makes one request per listed pull request to its files page, once per page load
-- runs on repository pull request lists and pull request pages
+- makes one small request per listed pull request and reuses the answer for five minutes
+- covers lists opened by filters or paging without a page load
+- runs on repository pull request lists
 
 ![GitHub PullRequests Plus screenshot](./demo/added-diffs.png)

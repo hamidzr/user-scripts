@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/airbnb.com/airbnb-property-plus.user.js
-// @version              0.5.15
+// @version              0.5.16
 // ==/UserScript==
 
 'use strict';
@@ -410,7 +410,12 @@
     return `https://www.google.com/search?${params.toString()}`;
   };
   var getAreaSearchText = (ctx) => {
-    return getFallbackDestination(ctx) || cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
+    if (cleanPart(ctx.city))
+      return getFallbackDestination(ctx);
+    if (cleanPart(ctx.country)) {
+      return joinParts([cleanPart(ctx.neighborhood) || ctx.propertyName, ctx.country], ", ");
+    }
+    return cleanPart(ctx.neighborhood) || cleanPart(ctx.address);
   };
   var slugifyAirbnbDestination = (destination) => {
     const slug = destination.split(",").map((part) => part.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-")).filter(Boolean).join("--");
@@ -1309,6 +1314,17 @@
     "hostelworld"
   ]);
   var filterAirbnbAreaLinks = (links, area) => area ? links.filter((link) => AIRBNB_AREA_SERVICES.has(link.service)) : [];
+  var extractApiReviewBody = (review) => {
+    for (const source of [review.localizedCommentV2, review.localizedReview, review.comments]) {
+      const text = source && typeof source === "object" ? source.comments : source;
+      if (typeof text !== "string")
+        continue;
+      const clean = text.replace(/<br\s*\/?>/gi, " ").replace(/\s+/g, " ").trim();
+      if (clean)
+        return clean;
+    }
+    return "n/a";
+  };
 
   // src/airbnb.com/airbnb-property-plus.user.ts
   var STYLE_ID = "ab-property-plus-style";
@@ -1961,74 +1977,6 @@
     if (fromLabel?.[1])
       return `${fromLabel[1]}/5`;
     return "n/a";
-  };
-  var toTextValue = (value) => {
-    if (typeof value === "string")
-      return value;
-    if (Array.isArray(value))
-      return value.map((item) => toTextValue(item)).join(" ");
-    if (value && typeof value === "object") {
-      const record = value;
-      const preferredKeys = ["text", "body", "comment", "localizedText", "value"];
-      for (const key of preferredKeys) {
-        const nested = record[key];
-        if (nested !== undefined) {
-          const text = toTextValue(nested).trim();
-          if (text)
-            return text;
-        }
-      }
-      for (const nested of Object.values(record)) {
-        const text = toTextValue(nested).trim();
-        if (text)
-          return text;
-      }
-    }
-    return "";
-  };
-  var collectTextValues = (value, out) => {
-    if (typeof value === "string") {
-      const text = value.replace(/\s+/g, " ").trim();
-      if (text)
-        out.push(text);
-      return;
-    }
-    if (Array.isArray(value)) {
-      value.forEach((item) => collectTextValues(item, out));
-      return;
-    }
-    if (value && typeof value === "object") {
-      Object.values(value).forEach((item) => collectTextValues(item, out));
-    }
-  };
-  var dedupeLines = (lines) => {
-    const seen = new Set;
-    const result = [];
-    for (const line of lines) {
-      const key = line.toLowerCase();
-      if (seen.has(key))
-        continue;
-      seen.add(key);
-      result.push(line);
-    }
-    return result;
-  };
-  var extractApiReviewBody = (review) => {
-    const candidates = [
-      review.localizedCommentV2,
-      review.localizedReview,
-      review.comments,
-      review.comment,
-      review.review,
-      review.translatedComment
-    ];
-    const chunks = [];
-    candidates.forEach((item) => collectTextValues(item, chunks));
-    const normalized = dedupeLines(chunks).filter((line) => !/^(show more|read more|translation|translated)$/i.test(line)).join(" ").replace(/\s+/g, " ").trim();
-    if (normalized)
-      return normalized;
-    const fallbackRaw = review.localizedCommentV2 ?? review.localizedReview ?? review.comments;
-    return toTextValue(fallbackRaw).replace(/\s+/g, " ").trim() || "n/a";
   };
   var mapApiReview = (review) => {
     return {

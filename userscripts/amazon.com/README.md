@@ -6,7 +6,7 @@ Scores Amazon search results by how well-supported each rating is, so a few glow
 
 - scores each item with a 95% lower bound on its star rating given its rating count, so items with few ratings score low until they have enough to back up their stars
 - shows that conservative rating as a colored pill in 1-5 stars on each item, for example 4.6 stars from 137K ratings stays 4.6 while 5.0 from 3 ratings shows 3.1
-- colors pills and fades items by rank among the items scored in the same pass; an item returns to full opacity on hover
+- colors pills and fades items by rank among all scored items on the page, including ones that load as you scroll; an item returns to full opacity on hover
 - shows a tooltip with stars, rating count, the lower bound, page rank, and price against the page median
 - adds a "VM score options" box above results with a "sort by" dropdown:
   - Rating + price (default): the lower bound, shifted 0.15 stars per halving or doubling of price against the page median, capped at 0.5 stars so price never outweighs quality

@@ -9,8 +9,10 @@ Turns off the microphone and camera when you join a meeting.
 ### What it does
 
 - clicks "Turn off microphone" and "Turn off camera" on the pre-join or in-meeting screen
-- clicks each control once, then stops
+- clicks each control once per meeting, then stops
+- leaves a control alone once you switch it yourself
 - gives up after 30 seconds
+- starts again when you open another meeting in the same tab
 
 ## Google Meet - Auto Leave on Empty
 

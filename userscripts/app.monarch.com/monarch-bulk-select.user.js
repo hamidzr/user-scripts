@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/app.monarch.com/monarch-bulk-select.user.js
-// @version              1.1.5
+// @version              1.1.7
 // ==/UserScript==
 
 'use strict';
@@ -83,6 +83,97 @@
     return style;
   };
 
+  // src/lib/page-lifecycle.ts
+  var KEY = "__lbLocationChangeController__";
+  var scheduleListener = (listener) => {
+    const nextHref = window.location.href;
+    if (nextHref === listener.lastHref)
+      return;
+    listener.lastHref = nextHref;
+    if (listener.timer)
+      window.clearTimeout(listener.timer);
+    const run = () => {
+      try {
+        listener.callback();
+      } catch (error) {
+        console.warn("[lib/page-lifecycle] location-change listener threw", error);
+      }
+    };
+    if (listener.debounceMs <= 0) {
+      run();
+      return;
+    }
+    listener.timer = window.setTimeout(() => {
+      listener.timer = null;
+      run();
+    }, listener.debounceMs);
+  };
+  var ensureController = () => {
+    const existing = window[KEY];
+    if (existing)
+      return existing;
+    const pushState = history.pushState.bind(history);
+    const replaceState = history.replaceState.bind(history);
+    const controller = {
+      listeners: new Set,
+      pushState,
+      replaceState,
+      notify: () => {
+        controller.listeners.forEach((listener) => {
+          scheduleListener(listener);
+        });
+      },
+      restore: () => {
+        if (window[KEY] !== controller)
+          return;
+        history.pushState = pushState;
+        history.replaceState = replaceState;
+        window.removeEventListener("popstate", controller.onPopState);
+        if ("navigation" in window) {
+          window.navigation.removeEventListener("navigatesuccess", controller.onPopState);
+        }
+        delete window[KEY];
+      },
+      onPopState: () => {
+        controller.notify();
+      }
+    };
+    history.pushState = (...args) => {
+      pushState(...args);
+      controller.notify();
+    };
+    history.replaceState = (...args) => {
+      replaceState(...args);
+      controller.notify();
+    };
+    window.addEventListener("popstate", controller.onPopState);
+    if ("navigation" in window) {
+      window.navigation.addEventListener("navigatesuccess", controller.onPopState);
+    }
+    window[KEY] = controller;
+    return controller;
+  };
+  var watchLocationChange = (callback, opts) => {
+    const controller = ensureController();
+    const listener = {
+      callback,
+      debounceMs: opts?.debounceMs ?? 0,
+      lastHref: window.location.href,
+      timer: null
+    };
+    controller.listeners.add(listener);
+    return () => {
+      if (!controller.listeners.delete(listener))
+        return;
+      if (listener.timer) {
+        window.clearTimeout(listener.timer);
+        listener.timer = null;
+      }
+      if (controller.listeners.size === 0)
+        controller.restore();
+    };
+  };
+
   // src/lib/poll.ts
   var sleep = (ms) => new Promise((resolve) => {
     window.setTimeout(resolve, ms);
@@ -115,6 +206,8 @@
   var STYLE_ID = "monarch-bulk-select-styles";
   var SCAN_DELAY_MS = 120;
   var MAX_SCAN_STEPS = 500;
+  var RANGE_DELAY_MS = 80;
+  var MAX_STUCK_STEPS = 25;
   var SELECTED_COUNT_RE = /(\d[\d,]*)\s+transactions?\s+selected/i;
   var DATE_RE = /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},\s+\d{4}\b/i;
   var CSV_HEADERS = ["date", "merchant", "category", "account", "amount", "list_index"];
@@ -216,6 +309,7 @@
     const scrollStep = Math.max(200, Math.floor(scrollRoot.clientHeight * 0.7));
     const scrollDir = startIdx < endIdx ? -1 : 1;
     const visited = new Set;
+    const startUrl = location.href;
     log("syncRange", {
       startIdx,
       endIdx,
@@ -227,7 +321,11 @@
     });
     rangeInProgress = true;
     try {
-      for (let attempt = 0;attempt < 80; attempt += 1) {
+      let lastPosition = "";
+      let stuckSteps = 0;
+      for (let attempt = 0;; attempt += 1) {
+        if (location.href !== startUrl)
+          break;
         const mounted = getMountedRangeCheckboxes(listRoot, lo, hi);
         const mountedAbs = mounted.map((item) => item.absIndex);
         for (const { absIndex, checkbox } of mounted) {
@@ -241,7 +339,7 @@
         }
         const minMounted = mountedAbs.length > 0 ? Math.min(...mountedAbs) : Infinity;
         const maxMounted = mountedAbs.length > 0 ? Math.max(...mountedAbs) : -Infinity;
-        const reachedAnchor = scrollDir < 0 ? minMounted <= lo || scrollRoot.scrollTop <= 0 : maxMounted >= hi;
+        const reachedAnchor = scrollDir < 0 ? minMounted <= lo : maxMounted >= hi;
         log("range progress", {
           attempt,
           mountedAbs,
@@ -251,8 +349,15 @@
         });
         if (reachedAnchor)
           break;
+        const position = `${scrollRoot.scrollTop}:${minMounted}:${maxMounted}`;
+        stuckSteps = position === lastPosition ? stuckSteps + 1 : 0;
+        lastPosition = position;
+        if (stuckSteps >= MAX_STUCK_STEPS) {
+          window.alert("The list stopped scrolling, so not every transaction in the range was changed.");
+          break;
+        }
         scrollRoot.scrollTop = Math.max(0, scrollRoot.scrollTop + scrollDir * scrollStep);
-        await sleep(80);
+        await sleep(RANGE_DELAY_MS);
       }
     } finally {
       rangeInProgress = false;
@@ -474,6 +579,10 @@
   var main = () => {
     injectCSS(STYLE_ID, CSV_STYLE);
     syncCsvButton();
+    watchLocationChange(() => {
+      anchor = null;
+      pendingShiftAnchor = null;
+    });
     const observer = new MutationObserver(syncCsvButton);
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     document.addEventListener("change", syncCsvButton, true);

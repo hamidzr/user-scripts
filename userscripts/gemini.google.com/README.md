@@ -4,17 +4,21 @@ This userscript keeps the Gemini prompt box focused, selects the 4 Neon model wi
 
 ## What it does
 
-- focuses the editor on page load and when the window regains focus
+- focuses the editor on page load and when the window regains focus (unless auto-focus is off, or
+  you left the caret in another text field)
 - once per page load and once per chat you open (new or existing), opens the model picker and
   selects the first option matching the model pattern
 - default pattern is `Neon`, matched case-insensitively as a regex
-- sets the thinking level to Medium, since Gemini starts every page load on Low; this applies
-  to whichever model is selected, even with auto-switch off
+- sets the thinking level to Medium, since Gemini starts every page load on Low; with
+  auto-switch off the script never opens the picker, thinking level included
+- typing in the editor, opening the picker yourself, or a restored draft cancels a pending
+  switch instead of stealing your focus mid-sentence; a menu you opened is never toggled closed
 - a model or thinking level you pick by hand sticks until you open another chat or reload; sending
   the first message of a new chat does not count as opening another chat
 - waits up to 3 minutes for the picker, which can render late (especially in background tabs)
 - re-applies after SPA navigation to another chat, with a 300 ms debounce
-- restores the editor text and focus if the switch clears them
+- restores the editor text and focus if the switch clears them, and keeps what you type while the
+  picker is open
 - Ctrl+N clicks the "New chat" link
 - Ctrl+F clicks the "Search" button
 
@@ -22,7 +26,8 @@ This userscript keeps the Gemini prompt box focused, selects the 4 Neon model wi
 
 Available from the userscript manager menu:
 
-- `Auto-switch model: ON/OFF` toggles model switching (stored as `autoSwitchEnabled`)
+- `Auto-switch model: ON/OFF` toggles model and thinking-level switching (stored as `autoSwitchEnabled`)
+- `Auto-focus editor: ON/OFF` toggles focusing the prompt box on load and window focus (stored as `autoFocusEnabled`)
 - `Share anonymous usage counts: ON/OFF` is off by default (stored as `usageOptIn`), see Usage counts below
 - `Set model pattern (regex)...` changes the pattern (stored as `modelPatternV2`). A saved pattern
   wins over the `Neon` default; an empty entry is ignored, so there is no reset. Patterns saved

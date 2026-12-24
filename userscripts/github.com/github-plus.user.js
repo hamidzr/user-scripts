@@ -6,50 +6,18 @@
 // @grant                none
 // @license              MIT
 // @match                https://github.com/*/*/pulls
+// @match                https://github.com/*/*/pulls?*
 // @match                https://github.com/*/*/pulls/*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/github.com/github-plus.user.js
-// @version              0.4.3
+// @version              0.4.5
 // ==/UserScript==
 
 'use strict';
 (() => {
 
   // src/lib/dom.ts
-  var waitForEl = (selector, timeoutMs = 5000) => {
-    return new Promise((resolve, reject) => {
-      const el = document.querySelector(selector);
-      if (el)
-        return resolve(el);
-      const endTime = Date.now() + timeoutMs;
-      const fail = () => reject(new Error(`waitForEl("${selector}") timed out after ${timeoutMs}ms`));
-      const timer = setTimeout(() => {
-        observer.disconnect();
-        const el = document.querySelector(selector);
-        if (el)
-          resolve(el);
-        else
-          fail();
-      }, timeoutMs);
-      const settle = (found) => {
-        clearTimeout(timer);
-        observer.disconnect();
-        resolve(found);
-      };
-      const observer = new MutationObserver(() => {
-        const el = document.querySelector(selector);
-        if (el) {
-          settle(el);
-        } else if (Date.now() > endTime) {
-          clearTimeout(timer);
-          observer.disconnect();
-          fail();
-        }
-      });
-      observer.observe(document.body ?? document.documentElement, { childList: true, subtree: true });
-    });
-  };
   var injectCSS = (id, css) => {
     let style = document.getElementById(id);
     if (style) {
@@ -62,6 +30,93 @@
     (document.head ?? document.documentElement).appendChild(style);
     return style;
   };
+
+  // src/lib/dom-observe.ts
+  var DEFAULT_INIT = {
+    childList: true,
+    subtree: true
+  };
+  var observeDomChanges = (run, opts) => {
+    let timer = null;
+    let disconnectTimer = null;
+    let currentTarget = opts?.root ?? null;
+    let currentInit = opts?.observerInit ?? DEFAULT_INIT;
+    let pendingReady = false;
+    const disconnect = () => {
+      if (pendingReady) {
+        pendingReady = false;
+        document.removeEventListener("DOMContentLoaded", onReady);
+      }
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+      if (disconnectTimer) {
+        window.clearTimeout(disconnectTimer);
+        disconnectTimer = null;
+      }
+      observer.disconnect();
+    };
+    const refreshDisconnectTimer = () => {
+      if (disconnectTimer)
+        window.clearTimeout(disconnectTimer);
+      if (!opts?.disconnectAfterMs)
+        return;
+      disconnectTimer = window.setTimeout(() => {
+        disconnect();
+      }, opts.disconnectAfterMs);
+    };
+    const scheduleRun = () => {
+      if (timer)
+        window.clearTimeout(timer);
+      const debounceMs = opts?.debounceMs ?? 0;
+      if (debounceMs <= 0) {
+        run();
+        refreshDisconnectTimer();
+        return;
+      }
+      timer = window.setTimeout(() => {
+        timer = null;
+        run();
+        refreshDisconnectTimer();
+      }, debounceMs);
+    };
+    const observer = new MutationObserver((mutations) => {
+      if (opts?.shouldRun && !opts.shouldRun(mutations))
+        return;
+      scheduleRun();
+    });
+    const onReady = () => {
+      pendingReady = false;
+      observe();
+    };
+    const observe = (target, options) => {
+      const nextTarget = target ?? currentTarget ?? document.body;
+      if (!nextTarget) {
+        if (!pendingReady) {
+          pendingReady = true;
+          if (options)
+            currentInit = options;
+          document.addEventListener("DOMContentLoaded", onReady, { once: true });
+        }
+        return;
+      }
+      currentTarget = nextTarget;
+      currentInit = options ?? currentInit;
+      observer.disconnect();
+      observer.observe(nextTarget, currentInit);
+      refreshDisconnectTimer();
+    };
+    if (opts?.runImmediately)
+      scheduleRun();
+    return {
+      disconnect,
+      observe
+    };
+  };
+
+  // src/lib/text.ts
+  var escapeHtml = (text) => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
   // src/github.com/github-plus.user.ts
   var STYLE_ID = "gh-plus-styles";
@@ -78,47 +133,65 @@
   .gh-plus-additions { color: var(--fgColor-success, #1a7f37); }
   .gh-plus-deletions { color: var(--fgColor-danger, #d1242f); }
 `;
-  var MARKER = "data-gh-plus-diffstat";
+  var BADGE_CLASS = "gh-plus-diffstat";
+  var STATS_MAX_AGE_MS = 5 * 60000;
   var sels = {
-    prLinks: 'div.js-issue-row a[href*="/pull/"].js-navigation-open'
+    prLinks: 'a[data-testid="listitem-title-link"][href*="/pull/"], ' + 'div.js-issue-row a[href*="/pull/"].js-navigation-open'
   };
   var fetchDiffStats = async (prUrl) => {
-    const resp = await fetch(`${prUrl}/files`, {
+    const url = `${prUrl}/page_data/diffstat`;
+    const resp = await fetch(url, {
       headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" }
     });
     if (!resp.ok)
-      throw new Error(`failed to fetch ${prUrl}/files: ${resp.status}`);
-    const json = await resp.json();
-    const summaries = json.payload.pullRequestsChangesRoute.diffSummaries;
-    let additions = 0;
-    let deletions = 0;
-    for (const f of summaries) {
-      additions += f.linesAdded;
-      deletions += f.linesDeleted;
-    }
-    return { additions, deletions };
+      throw new Error(`failed to fetch ${url}: ${resp.status}`);
+    const { diffstat } = await resp.json();
+    return { additions: diffstat.linesAdded, deletions: diffstat.linesDeleted };
   };
-  var formatNum = (n) => n.toLocaleString();
-  var createBadge = (additions, deletions) => {
+  var recentStats = new Map;
+  var getDiffStats = (prUrl) => {
+    const recent = recentStats.get(prUrl);
+    if (recent && Date.now() - recent.at < STATS_MAX_AGE_MS)
+      return recent.stats;
+    const stats = fetchDiffStats(prUrl);
+    recentStats.set(prUrl, { at: Date.now(), stats });
+    stats.catch(() => recentStats.delete(prUrl));
+    return stats;
+  };
+  var formatNum = (n) => escapeHtml(n.toLocaleString());
+  var createBadge = (prUrl, { additions, deletions }) => {
     const badge = document.createElement("span");
-    badge.className = "gh-plus-diffstat";
+    badge.className = BADGE_CLASS;
+    badge.dataset.pr = prUrl;
     badge.innerHTML = `<span class="gh-plus-additions">+${formatNum(additions)}</span>` + `<span class="gh-plus-deletions">-${formatNum(deletions)}</span>`;
     return badge;
   };
+  var handled = new WeakMap;
   var setupPrPage = () => {
     document.querySelectorAll(sels.prLinks).forEach((a) => {
-      if (a.hasAttribute(MARKER))
+      const prUrl = a.href;
+      if (handled.get(a) === prUrl)
         return;
-      a.setAttribute(MARKER, "");
-      fetchDiffStats(a.href).then(({ additions, deletions }) => {
-        a.append(createBadge(additions, deletions));
+      handled.set(a, prUrl);
+      const badge = a.querySelector(`.${BADGE_CLASS}`);
+      if (badge?.dataset.pr === prUrl)
+        return;
+      badge?.remove();
+      getDiffStats(prUrl).then((stats) => {
+        if (a.href !== prUrl)
+          return;
+        a.querySelector(`.${BADGE_CLASS}`)?.remove();
+        a.append(createBadge(prUrl, stats));
       }).catch(console.error);
     });
   };
-  var main = async () => {
+  var main = () => {
     injectCSS(STYLE_ID, CSS);
-    await waitForEl(sels.prLinks, 6000).catch(() => null);
     setupPrPage();
+    observeDomChanges(setupPrPage, {
+      debounceMs: 300,
+      observerInit: { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] }
+    }).observe(document.documentElement);
   };
   main();
 })();

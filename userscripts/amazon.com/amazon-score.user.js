@@ -13,7 +13,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/amazon.com/amazon-score.user.js
-// @version              3.1.5
+// @version              3.1.6
 // ==/UserScript==
 
 'use strict';
@@ -581,6 +581,29 @@
       anchor.remove();
     });
   };
+  var initItem = (item) => {
+    const { stars, reviewCount } = extractRatingData(item);
+    const lb = starMeanLB(stars, reviewCount);
+    const lbStars = scoreToStars(lb);
+    item.style.position = "relative";
+    item.classList.add(ITEM_CLASS);
+    const pill = document.createElement("div");
+    pill.className = "vm-score-pill";
+    pill.innerHTML = '<span class="vm-pill-stars"></span><span class="vm-pill-price"></span>';
+    setText(pill.firstElementChild, lbStars.toFixed(1) + "★");
+    pill.style.cssText = "position:absolute;top:4px;right:4px;z-index:1000;" + "padding:3px 8px;border-radius:12px;font-size:12px;font-weight:bold;" + "color:#000;opacity:1;box-shadow:0 1px 3px rgba(0,0,0,0.25);";
+    item.appendChild(pill);
+    item.dataset.vmRating = `${stars}★ | ${reviewCount} ratings | 95% lower bound: ${lbStars.toFixed(2)}★`;
+    item.dataset.vmLb = lb.toFixed(6);
+    item.dataset.vmProcessed = "true";
+  };
+  var applyRank = (item, rel) => {
+    item.style.opacity = (0.3 + 0.7 * rel).toFixed(2);
+    const pill = item.querySelector(".vm-score-pill");
+    if (pill)
+      pill.style.background = getColorForScore(rel);
+    item.dataset.vmTitleBase = `${item.dataset.vmRating} | page rank: ${rel.toFixed(3)}`;
+  };
   var processResults = () => {
     ensureStyles();
     ensureMenu();
@@ -588,42 +611,22 @@
     if (items.length === 0)
       return;
     ensureOrigIndexes(items);
-    const pending = [];
-    items.forEach((item) => {
-      if (item.dataset.vmProcessed === "true")
-        return;
-      if (item.offsetParent === null || window.getComputedStyle(item).display === "none" || window.getComputedStyle(item).visibility === "hidden") {
-        return;
-      }
-      const { stars, reviewCount } = extractRatingData(item);
-      pending.push({ item, stars, reviewCount });
+    const pending = items.filter((item) => {
+      if (item.dataset.vmProcessed === "true" || item.offsetParent === null)
+        return false;
+      const style = window.getComputedStyle(item);
+      return style.display !== "none" && style.visibility !== "hidden";
     });
     if (pending.length === 0) {
       applySortMode();
       return;
     }
-    const itemData = scoreLowerBoundEntries(pending.map((d) => ({ ...d, lb: starMeanLB(d.stars, d.reviewCount) })));
-    const N = itemData.length;
-    const lbValues = itemData.map((d) => d.lb);
-    itemData.forEach((d) => {
-      const opacity = 0.3 + 0.7 * d.rel;
-      d.item.style.opacity = opacity.toFixed(2);
-      d.item.style.position = "relative";
-      d.item.classList.add(ITEM_CLASS);
-      const color = getColorForScore(d.rel);
-      const pill = document.createElement("div");
-      pill.className = "vm-score-pill";
-      const lbStars = scoreToStars(d.lb);
-      pill.innerHTML = '<span class="vm-pill-stars"></span><span class="vm-pill-price"></span>';
-      setText(pill.firstElementChild, lbStars.toFixed(1) + "★");
-      pill.style.cssText = "position:absolute;top:4px;right:4px;z-index:1000;" + "padding:3px 8px;border-radius:12px;font-size:12px;font-weight:bold;" + "color:#000;opacity:1;box-shadow:0 1px 3px rgba(0,0,0,0.25);" + "background:" + color;
-      d.item.appendChild(pill);
-      d.item.dataset.vmTitleBase = `${d.stars}★ | ${d.reviewCount} ratings | ` + `95% lower bound: ${lbStars.toFixed(2)}★ | page rank: ${d.rel.toFixed(3)}`;
-      d.item.dataset.vmLb = d.lb.toFixed(6);
-      d.item.dataset.vmProcessed = "true";
-    });
+    pending.forEach(initItem);
+    const scored = scoreLowerBoundEntries(items.filter((item) => item.dataset.vmLb).map((item) => ({ item, lb: Number(item.dataset.vmLb) })));
+    scored.forEach((d) => applyRank(d.item, d.rel));
     applySortMode();
-    console.log(`[Amazon Review Colors] Processed ${N} items ` + `(LB range: ${Math.min(...lbValues).toFixed(3)} - ${Math.max(...lbValues).toFixed(3)})`);
+    const lbValues = scored.map((d) => d.lb);
+    console.log(`[Amazon Review Colors] Processed ${pending.length} new of ${scored.length} items ` + `(LB range: ${Math.min(...lbValues).toFixed(3)} - ${Math.max(...lbValues).toFixed(3)})`);
   };
   processResults();
   var resultsContainer = getResultsContainer();
