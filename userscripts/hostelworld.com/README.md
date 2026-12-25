@@ -23,7 +23,7 @@ Ranks results by rating and review count, and adds a review search panel to prop
 
 ## Hostelworld Search Resolver
 
-Turns a keyword search link (`search_keywords`) into a resolved Hostelworld results page that keeps your dates and guests. Hostelworld's old keyword route ignores both the keyword and the dates.
+Turns a keyword search link (`search_keywords`) into a resolved Hostelworld results page that keeps your dates and guests. Hostelworld's old keyword route ignores both the keyword and the dates. For a map pin from the hotel launcher it also tries the places around the pin, nearest first, and opens the first one with hostels for your dates.
 
 - reads the keyword, dates, and guests from the link, as Hotel Launcher and the quick search links send them
 - looks the keyword up with Hostelworld's own search suggestions and opens the matching city or property results

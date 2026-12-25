@@ -12,7 +12,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld-search-resolver.user.js
-// @version              0.2.3
+// @version              0.2.4
 // ==/UserScript==
 
 'use strict';
@@ -138,6 +138,7 @@
   var CITY_TYPE = "city";
   var POPULAR_PLACE_TYPE = "popular places";
   var MIN_SHORT_NAME_CHARS = 5;
+  var MAX_NEAR_NAMES = 6;
   var ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
   var isIsoDay = (value) => {
     const m = ISO_DATE.exec(value);
@@ -160,6 +161,7 @@
     const to = from && toValue && toValue <= from ? "" : toValue;
     return {
       query,
+      near: params.getAll("near").map(cleanPart).filter(Boolean).slice(0, MAX_NEAR_NAMES),
       from,
       to,
       guests: Number.isFinite(guests) && guests > 0 ? String(guests) : ""
@@ -174,6 +176,27 @@
       return [];
     const words = (parts[0] ?? "").split(" ");
     return words.slice(1).map((_word, index) => words.slice(0, words.length - 1 - index).join(" ")).filter((name) => name.length >= MIN_SHORT_NAME_CHARS).map((name) => `${name}, ${country}`);
+  };
+  var getNearQueries = (handoff) => {
+    const parts = handoff.query.split(",").map(cleanPart).filter(Boolean);
+    const country = parts.length > 1 ? parts.at(-1) : "";
+    if (!country || handoff.near.length === 0)
+      return [];
+    const names = [...handoff.near, parts[0] ?? ""].map((name) => `${name}, ${country}`);
+    return [...new Set(names)];
+  };
+  var buildCityPropertiesUrl = (cityId, handoff) => {
+    const url = new URL(`https://prod.apigee.hostelworld.com/legacy-hwapi-service/2.2/cities/${encodeURIComponent(cityId)}/properties/`);
+    if (handoff.from && handoff.to) {
+      const nights = Math.round((Date.parse(handoff.to) - Date.parse(handoff.from)) / 86400000);
+      url.searchParams.set("date-start", handoff.from);
+      url.searchParams.set("num-nights", String(nights));
+      if (handoff.guests)
+        url.searchParams.set("guests", handoff.guests);
+    }
+    url.searchParams.set("page", "1");
+    url.searchParams.set("per-page", "1");
+    return url.toString();
   };
   var buildAutocompleteUrl = (query) => {
     const url = new URL("https://prod.apigee.hostelworld.com/autocomplete-service/v1/autocomplete/web/");
@@ -250,6 +273,7 @@
   // src/hostelworld.com/hostelworld-search-resolver.user.ts
   var TRIED_KEY = "lb-hw-search-resolver-tried";
   var KEY_TIMEOUT_MS = 15000;
+  var COUNT_TIMEOUT_MS = 6000;
   var readApiKey = () => {
     const nuxt = window.__NUXT__;
     const fromNuxt = nuxt?.config?.public?.APIGEE_KEY;
@@ -267,10 +291,40 @@
       throw new Error(`autocomplete returned ${response.status}`);
     return parseSuggestions(await response.json().catch(() => null));
   };
+  var hasHostels = async (apiKey, cityId, handoff) => {
+    try {
+      const response = await fetch(buildCityPropertiesUrl(cityId, handoff), {
+        headers: { "api-key": apiKey },
+        signal: AbortSignal.timeout(COUNT_TIMEOUT_MS)
+      });
+      if (!response.ok)
+        return true;
+      const { properties } = await response.json();
+      return !Array.isArray(properties) || properties.length > 0;
+    } catch (_e) {
+      return true;
+    }
+  };
+  var findNearPin = async (apiKey, handoff) => {
+    const matches = await Promise.all(getNearQueries(handoff).map((query) => fetchSuggestions(apiKey, getCityQuery(query)).then((suggestions) => pickExactSuggestion(suggestions, query), () => null)));
+    const places = new Map;
+    for (const match of matches)
+      if (match && !places.has(match.id))
+        places.set(match.id, match);
+    for (const place of places.values())
+      if (await hasHostels(apiKey, place.id, handoff))
+        return place;
+    return places.values().next().value ?? null;
+  };
   var resolve = async (handoff) => {
     const apiKey = await pollUntil(readApiKey, KEY_TIMEOUT_MS).catch(() => "");
     if (!apiKey) {
       console.warn("[hostelworld-search-resolver] no site api key on this page");
+      return;
+    }
+    const nearby = await findNearPin(apiKey, handoff);
+    if (nearby) {
+      location.replace(buildResultsUrl(nearby, handoff));
       return;
     }
     const cityQuery = getCityQuery(handoff.query);

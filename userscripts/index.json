@@ -448,7 +448,7 @@
         {
           "name": "Hostelworld Search Resolver",
           "description": "Turn a search_keywords handoff (hotel launcher, quick links) into a resolved Hostelworld results page that keeps the dates and guests",
-          "version": "0.2.3",
+          "version": "0.2.4",
           "matches": [
             "https://www.hostelworld.com/*",
             "https://hotels.lbyte.app/*",
