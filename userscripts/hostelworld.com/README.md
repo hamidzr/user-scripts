@@ -27,6 +27,7 @@ Turns a keyword search link (`search_keywords`) into a resolved Hostelworld resu
 
 - reads the keyword, dates, and guests from the link, as Hotel Launcher and the quick search links send them
 - looks the keyword up with Hostelworld's own search suggestions and opens the matching city or property results
+- when Hostelworld does not know a small place, retries with its trailing words dropped ("Jungutbatu Kaja Dua" to "Jungutbatu")
 - tries once per URL, so a failed lookup never loops
 - also marks itself as installed on the Hotel Launcher page
 

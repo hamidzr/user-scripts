@@ -7,22 +7,25 @@
 // @grant                none
 // @license              MIT
 // @match                https://www.hostelworld.com/*
+// @match                https://hotels.lbyte.app/*
 // @match                https://utils.lbyte.app/hotel-launcher/*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld-search-resolver.user.js
-// @version              0.2.2
+// @version              0.2.3
 // ==/UserScript==
 
 'use strict';
 (() => {
 
   // src/lib/addon-presence.ts
-  var LAUNCHER_HOST = "utils.lbyte.app";
-  var LAUNCHER_PATH = "/hotel-launcher/";
+  var LAUNCHER_PAGES = [
+    { hostname: "hotels.lbyte.app", path: "/" },
+    { hostname: "utils.lbyte.app", path: "/hotel-launcher/" }
+  ];
   var ADDONS_ATTR = "data-lb-addons";
   var CHANGED_EVENT = "lb-addons-changed";
-  var isHotelLauncherPage = (loc) => loc.hostname === LAUNCHER_HOST && loc.pathname.startsWith(LAUNCHER_PATH);
+  var isHotelLauncherPage = (loc) => LAUNCHER_PAGES.some(({ hostname, path }) => loc.hostname === hostname && loc.pathname.startsWith(path));
   var announceAddon = (id, doc = document) => {
     const root = doc.documentElement;
     const current = root.getAttribute(ADDONS_ATTR) ?? "";
@@ -134,6 +137,7 @@
   // src/hostelworld.com/hostelworld-search-resolver.helpers.ts
   var CITY_TYPE = "city";
   var POPULAR_PLACE_TYPE = "popular places";
+  var MIN_SHORT_NAME_CHARS = 5;
   var ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
   var isIsoDay = (value) => {
     const m = ISO_DATE.exec(value);
@@ -163,6 +167,14 @@
   };
   var isResultsPath = (pathname) => pathname.startsWith("/pwa/s");
   var getCityQuery = (query) => cleanPart(query.split(",")[0]);
+  var getShorterQueries = (query) => {
+    const parts = query.split(",").map(cleanPart).filter(Boolean);
+    const country = parts.length > 1 ? parts.at(-1) : "";
+    if (!country)
+      return [];
+    const words = (parts[0] ?? "").split(" ");
+    return words.slice(1).map((_word, index) => words.slice(0, words.length - 1 - index).join(" ")).filter((name) => name.length >= MIN_SHORT_NAME_CHARS).map((name) => `${name}, ${country}`);
+  };
   var buildAutocompleteUrl = (query) => {
     const url = new URL("https://prod.apigee.hostelworld.com/autocomplete-service/v1/autocomplete/web/");
     url.searchParams.set("text", cleanPart(query));
@@ -215,6 +227,10 @@
       return country ? null : named[0] ?? null;
     return country ? null : usable[0] ?? null;
   };
+  var pickExactSuggestion = (suggestions, query) => {
+    const wanted = labelKey(getCityQuery(query));
+    return pickSuggestion(suggestions.filter((suggestion) => labelKey(suggestionCity(suggestion)) === wanted), query);
+  };
   var buildResultsUrl = (suggestion, handoff) => {
     const url = new URL("https://www.hostelworld.com/pwa/s");
     if (suggestion.name)
@@ -262,6 +278,16 @@
       let suggestion = null;
       try {
         suggestion = pickSuggestion(await fetchSuggestions(apiKey, text), handoff.query);
+      } catch (_e) {}
+      if (suggestion) {
+        location.replace(buildResultsUrl(suggestion, handoff));
+        return;
+      }
+    }
+    for (const query of getShorterQueries(handoff.query)) {
+      let suggestion = null;
+      try {
+        suggestion = pickExactSuggestion(await fetchSuggestions(apiKey, getCityQuery(query)), query);
       } catch (_e) {}
       if (suggestion) {
         location.replace(buildResultsUrl(suggestion, handoff));

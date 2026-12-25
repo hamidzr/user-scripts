@@ -6,22 +6,25 @@
 // @grant                none
 // @license              MIT
 // @match                https://www.booking.com/searchresults*
+// @match                https://hotels.lbyte.app/*
 // @match                https://utils.lbyte.app/hotel-launcher/*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-search-resolver.user.js
-// @version              0.1.1
+// @version              0.1.2
 // ==/UserScript==
 
 'use strict';
 (() => {
 
   // src/lib/addon-presence.ts
-  var LAUNCHER_HOST = "utils.lbyte.app";
-  var LAUNCHER_PATH = "/hotel-launcher/";
+  var LAUNCHER_PAGES = [
+    { hostname: "hotels.lbyte.app", path: "/" },
+    { hostname: "utils.lbyte.app", path: "/hotel-launcher/" }
+  ];
   var ADDONS_ATTR = "data-lb-addons";
   var CHANGED_EVENT = "lb-addons-changed";
-  var isHotelLauncherPage = (loc) => loc.hostname === LAUNCHER_HOST && loc.pathname.startsWith(LAUNCHER_PATH);
+  var isHotelLauncherPage = (loc) => LAUNCHER_PAGES.some(({ hostname, path }) => loc.hostname === hostname && loc.pathname.startsWith(path));
   var announceAddon = (id, doc = document) => {
     const root = doc.documentElement;
     const current = root.getAttribute(ADDONS_ATTR) ?? "";
@@ -113,8 +116,18 @@
     const params = new URL(href).searchParams;
     if (params.get("dest_id"))
       return null;
+    if (params.get("latitude") && params.get("longitude"))
+      return null;
     const ss = params.get("ss")?.trim() ?? "";
     return ss || null;
+  };
+  var readCsrfToken = (root) => {
+    for (const el of root.querySelectorAll("script[data-capla-application-context]")) {
+      const token = /"csrfToken":"([^"\\]+)"/.exec(el.textContent ?? "")?.[1];
+      if (token)
+        return token;
+    }
+    return "";
   };
   var buildAutocompleteBody = (query) => JSON.stringify({
     operationName: "AutoComplete",
@@ -153,9 +166,13 @@
     card: '[data-testid="property-card"]'
   };
   var resolve = async (query) => {
+    const csrfToken = readCsrfToken(document);
     const resp = await fetch("/dml/graphql", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...csrfToken ? { "x-booking-csrf-token": csrfToken } : {}
+      },
       body: buildAutocompleteBody(query)
     });
     if (!resp.ok)

@@ -200,9 +200,10 @@
         {
           "name": "Booking Search Resolver",
           "description": "Resolve free-text Booking.com search links (ss without dest_id) to a destination so they keep their dates and find the property",
-          "version": "0.1.1",
+          "version": "0.1.2",
           "matches": [
             "https://www.booking.com/searchresults*",
+            "https://hotels.lbyte.app/*",
             "https://utils.lbyte.app/hotel-launcher/*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-search-resolver.user.js"
@@ -392,7 +393,7 @@
         {
           "name": "Add to Roamline",
           "description": "Send a place open in Google Maps to a Roamline trip or route.",
-          "version": "1.0.1798073773",
+          "version": "1.0.1798096383",
           "matches": [
             "https://www.google.com/maps/*",
             "https://google.com/maps/*"
@@ -447,9 +448,10 @@
         {
           "name": "Hostelworld Search Resolver",
           "description": "Turn a search_keywords handoff (hotel launcher, quick links) into a resolved Hostelworld results page that keeps the dates and guests",
-          "version": "0.2.2",
+          "version": "0.2.3",
           "matches": [
             "https://www.hostelworld.com/*",
+            "https://hotels.lbyte.app/*",
             "https://utils.lbyte.app/hotel-launcher/*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld-search-resolver.user.js"
@@ -588,10 +590,11 @@
         {
           "name": "Super.com Enhancer",
           "description": "Map pins show total price, list cards bold total, hotel detail adds search buttons",
-          "version": "1.0.16",
+          "version": "1.0.17",
           "matches": [
             "https://www.super.com/home/travel*",
             "https://www.super.com/travel/*",
+            "https://hotels.lbyte.app/*",
             "https://utils.lbyte.app/hotel-launcher/*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/super.com/super-com.user.js"

@@ -7,22 +7,25 @@
 // @license              MIT
 // @match                https://www.super.com/home/travel*
 // @match                https://www.super.com/travel/*
+// @match                https://hotels.lbyte.app/*
 // @match                https://utils.lbyte.app/hotel-launcher/*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/super.com/super-com.user.js
-// @version              1.0.16
+// @version              1.0.17
 // ==/UserScript==
 
 'use strict';
 (() => {
 
   // src/lib/addon-presence.ts
-  var LAUNCHER_HOST = "utils.lbyte.app";
-  var LAUNCHER_PATH = "/hotel-launcher/";
+  var LAUNCHER_PAGES = [
+    { hostname: "hotels.lbyte.app", path: "/" },
+    { hostname: "utils.lbyte.app", path: "/hotel-launcher/" }
+  ];
   var ADDONS_ATTR = "data-lb-addons";
   var CHANGED_EVENT = "lb-addons-changed";
-  var isHotelLauncherPage = (loc) => loc.hostname === LAUNCHER_HOST && loc.pathname.startsWith(LAUNCHER_PATH);
+  var isHotelLauncherPage = (loc) => LAUNCHER_PAGES.some(({ hostname, path }) => loc.hostname === hostname && loc.pathname.startsWith(path));
   var announceAddon = (id, doc = document) => {
     const root = doc.documentElement;
     const current = root.getAttribute(ADDONS_ATTR) ?? "";

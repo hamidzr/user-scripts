@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Add to Roamline
 // @namespace    https://roamline.lbyte.app
-// @version      1.0.1798073773
+// @version      1.0.1798096383
 // @description  Send a place open in Google Maps to a Roamline trip or route.
 // @match        https://www.google.com/maps/*
 // @match        https://google.com/maps/*
