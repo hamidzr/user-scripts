@@ -1,6 +1,8 @@
 # Monarch Money
 
-Shift-click to select and export many Monarch transactions, export holdings to CSV, and download holdings or accounts for the Investments app.
+Free userscripts for Monarch Money: export investment holdings to CSV, export the transactions you select, or download holdings to see them by sector.
+
+Want sectors instead of a spreadsheet? [See your Monarch holdings by sector](https://investments.lbyte.app/monarch).
 
 ## Monarch Bulk Select
 

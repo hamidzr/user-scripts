@@ -74,8 +74,8 @@
     },
     {
       "site": "app.monarch.com",
-      "title": "Monarch Money Userscripts",
-      "summary": "Shift-click to select and export many Monarch transactions, export holdings to CSV, and download holdings or accounts for the Investments app.",
+      "title": "Export Monarch Money holdings and transactions to CSV",
+      "summary": "Free userscripts for Monarch Money: export investment holdings to CSV, export the transactions you select, or download holdings to see them by sector.",
       "pageUrl": "https://latentbyte.com/products/monarch-money-userscripts",
       "scripts": [
         {
