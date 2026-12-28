@@ -5,13 +5,11 @@
 // @downloadURL          https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/github.com/github-plus.user.js
 // @grant                none
 // @license              MIT
-// @match                https://github.com/*/*/pulls
-// @match                https://github.com/*/*/pulls?*
-// @match                https://github.com/*/*/pulls/*
+// @match                https://github.com/*
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/github.com/github-plus.user.js
-// @version              0.4.5
+// @version              0.4.6
 // ==/UserScript==
 
 'use strict';
@@ -115,6 +113,97 @@
     };
   };
 
+  // src/lib/page-lifecycle.ts
+  var KEY = "__lbLocationChangeController__";
+  var scheduleListener = (listener) => {
+    const nextHref = window.location.href;
+    if (nextHref === listener.lastHref)
+      return;
+    listener.lastHref = nextHref;
+    if (listener.timer)
+      window.clearTimeout(listener.timer);
+    const run = () => {
+      try {
+        listener.callback();
+      } catch (error) {
+        console.warn("[lib/page-lifecycle] location-change listener threw", error);
+      }
+    };
+    if (listener.debounceMs <= 0) {
+      run();
+      return;
+    }
+    listener.timer = window.setTimeout(() => {
+      listener.timer = null;
+      run();
+    }, listener.debounceMs);
+  };
+  var ensureController = () => {
+    const existing = window[KEY];
+    if (existing)
+      return existing;
+    const pushState = history.pushState.bind(history);
+    const replaceState = history.replaceState.bind(history);
+    const controller = {
+      listeners: new Set,
+      pushState,
+      replaceState,
+      notify: () => {
+        controller.listeners.forEach((listener) => {
+          scheduleListener(listener);
+        });
+      },
+      restore: () => {
+        if (window[KEY] !== controller)
+          return;
+        history.pushState = pushState;
+        history.replaceState = replaceState;
+        window.removeEventListener("popstate", controller.onPopState);
+        if ("navigation" in window) {
+          window.navigation.removeEventListener("navigatesuccess", controller.onPopState);
+        }
+        delete window[KEY];
+      },
+      onPopState: () => {
+        controller.notify();
+      }
+    };
+    history.pushState = (...args) => {
+      pushState(...args);
+      controller.notify();
+    };
+    history.replaceState = (...args) => {
+      replaceState(...args);
+      controller.notify();
+    };
+    window.addEventListener("popstate", controller.onPopState);
+    if ("navigation" in window) {
+      window.navigation.addEventListener("navigatesuccess", controller.onPopState);
+    }
+    window[KEY] = controller;
+    return controller;
+  };
+  var watchLocationChange = (callback, opts) => {
+    const controller = ensureController();
+    const listener = {
+      callback,
+      debounceMs: opts?.debounceMs ?? 0,
+      lastHref: window.location.href,
+      timer: null
+    };
+    controller.listeners.add(listener);
+    return () => {
+      if (!controller.listeners.delete(listener))
+        return;
+      if (listener.timer) {
+        window.clearTimeout(listener.timer);
+        listener.timer = null;
+      }
+      if (controller.listeners.size === 0)
+        controller.restore();
+    };
+  };
+
   // src/lib/text.ts
   var escapeHtml = (text) => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
@@ -134,6 +223,7 @@
   .gh-plus-deletions { color: var(--fgColor-danger, #d1242f); }
 `;
   var BADGE_CLASS = "gh-plus-diffstat";
+  var PR_LIST_PATH = /^\/[^/]+\/[^/]+\/pulls(\/|$)/;
   var STATS_MAX_AGE_MS = 5 * 60000;
   var sels = {
     prLinks: 'a[data-testid="listitem-title-link"][href*="/pull/"], ' + 'div.js-issue-row a[href*="/pull/"].js-navigation-open'
@@ -141,7 +231,7 @@
   var fetchDiffStats = async (prUrl) => {
     const url = `${prUrl}/page_data/diffstat`;
     const resp = await fetch(url, {
-      headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" }
+      headers: { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" }
     });
     if (!resp.ok)
       throw new Error(`failed to fetch ${url}: ${resp.status}`);
@@ -185,13 +275,19 @@
       }).catch(console.error);
     });
   };
-  var main = () => {
+  var listObserver = observeDomChanges(setupPrPage, {
+    debounceMs: 300,
+    observerInit: { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] }
+  });
+  var syncPage = () => {
+    if (!PR_LIST_PATH.test(window.location.pathname)) {
+      listObserver.disconnect();
+      return;
+    }
     injectCSS(STYLE_ID, CSS);
     setupPrPage();
-    observeDomChanges(setupPrPage, {
-      debounceMs: 300,
-      observerInit: { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] }
-    }).observe(document.documentElement);
+    listObserver.observe(document.documentElement);
   };
-  main();
+  watchLocationChange(syncPage);
+  syncPage();
 })();

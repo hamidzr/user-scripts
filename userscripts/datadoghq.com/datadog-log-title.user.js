@@ -13,38 +13,11 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/datadoghq.com/datadog-log-title.user.js
-// @version              0.2.4
+// @version              0.2.5
 // ==/UserScript==
 
 'use strict';
 (() => {
-  var __defProp = Object.defineProperty;
-  var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-  var __hasOwnProp = Object.prototype.hasOwnProperty;
-  function __accessProp(key) {
-    return this[key];
-  }
-  var __toCommonJS = (from) => {
-    var entry = (__moduleCache ??= new WeakMap).get(from), desc;
-    if (entry)
-      return entry;
-    entry = __defProp({}, "__esModule", { value: true });
-    if (from && typeof from === "object" || typeof from === "function") {
-      for (var key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(entry, key))
-          __defProp(entry, key, {
-            get: __accessProp.bind(from, key),
-            enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-          });
-    }
-    __moduleCache.set(from, entry);
-    return entry;
-  };
-  var __moduleCache;
-
-  // src/datadoghq.com/datadog-log-title.user.ts
-  var exports_datadog_log_title_user = {};
 
   // src/lib/page-lifecycle.ts
   var KEY = "__lbLocationChangeController__";
@@ -237,6 +210,13 @@
   var savedViewPolls = 0;
   var applyTitle = () => {
     const url = new URL(window.location.href);
+    if (!/^\/logs(\/|$)/.test(url.pathname)) {
+      clearTimeout(savedViewPollTimer);
+      const own = withPrefix(document.title, "");
+      if (own !== document.title)
+        document.title = own;
+      return;
+    }
     const savedViewActive = url.searchParams.has(SAVED_VIEW_PARAM);
     const savedViewName = savedViewActive ? getSavedViewName() : "";
     const prefix = savedViewName || buildPrefix(url);

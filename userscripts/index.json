@@ -219,7 +219,7 @@
         {
           "name": "Zoom link upgrader",
           "description": "Swap http Zoom meeting links to zoommtg:// links",
-          "version": "0.2.2",
+          "version": "0.2.3",
           "matches": [
             "https://calendar.google.com/*"
           ],
@@ -254,7 +254,7 @@
         {
           "name": "Datadog Log Title",
           "description": "Extend Datadog Log Explorer tab titles with key query facets so many open tabs stay distinguishable",
-          "version": "0.2.4",
+          "version": "0.2.5",
           "matches": [
             "https://app.datadoghq.com/logs*",
             "https://app.datadoghq.eu/logs*",
@@ -275,7 +275,7 @@
         {
           "name": "Docketwise Smart Form Export",
           "description": "Export smart form answers to markdown/pdf and prompt to autosave unsaved changes",
-          "version": "1.4.5",
+          "version": "1.4.6",
           "matches": [
             "https://app.docketwise.com/*/smart_forms/*/edit*",
             "https://app.docketwise.com/smart_forms/*/edit*"
@@ -365,11 +365,9 @@
         {
           "name": "GitHub PullRequests Plus",
           "description": "Display diff stats next to each pull request in the list view",
-          "version": "0.4.5",
+          "version": "0.4.6",
           "matches": [
-            "https://github.com/*/*/pulls",
-            "https://github.com/*/*/pulls?*",
-            "https://github.com/*/*/pulls/*"
+            "https://github.com/*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/github.com/github-plus.user.js"
         },
@@ -393,7 +391,7 @@
         {
           "name": "Add to Roamline",
           "description": "Send a place open in Google Maps to a Roamline trip or route.",
-          "version": "1.0.1798096383",
+          "version": "1.0.1798386058",
           "matches": [
             "https://www.google.com/maps/*",
             "https://google.com/maps/*"
@@ -510,7 +508,7 @@
         {
           "name": "Google Meet - Auto Leave on Empty",
           "description": "Detects when participants drop and prompts to leave with a countdown",
-          "version": "1.1.3",
+          "version": "1.1.4",
           "matches": [
             "https://meet.google.com/*"
           ],

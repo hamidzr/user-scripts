@@ -10,7 +10,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/docketwise.com/smart-form-export.user.js
-// @version              1.4.5
+// @version              1.4.6
 // ==/UserScript==
 
 'use strict';
@@ -352,39 +352,89 @@
       scope: raw.scope === "current" ? "current" : "all"
     };
   };
-  var SSN_PLACEHOLDER = "[SSN redacted]";
-  var DASHED_SSN_RE = /\b\d{3}-\d{2}-\d{4}\b/g;
-  var ssnVariants = (raw) => {
-    const digits = raw.replace(/\D/g, "");
-    if (digits.length !== 9)
-      return [];
-    const [a, b, c] = [digits.slice(0, 3), digits.slice(3, 5), digits.slice(5)];
-    return [digits, `${a}-${b}-${c}`, `${a} ${b} ${c}`];
+  var SSN_PLACEHOLDER = "[SSN withheld]";
+  var BLANK = "[^\\S\\r\\n]";
+  var MARKS = "\\p{Pd}\\u2212\\u00ad\\u200b-\\u200d\\u2060._/\\u00b7\\u2022\\u2024\\u2027";
+  var SEP = `(?:${BLANK}*[${MARKS}][\\s${MARKS}]*|${BLANK}+)`;
+  var GROUPED_SSN_RE = new RegExp(`(^|\\D)\\d{3}${SEP}\\d{2}${SEP}\\d{4}(?!\\d)`, "gu");
+  var NINE_DIGITS_RE = new RegExp(`(^|\\D)(\\d(?:${SEP}?\\d){8})(?!\\d)`, "gu");
+  var SSN_NAME_RE = /social|\bs\.?s\.?(?:ns?)?(?![a-z])/gi;
+  var OTHER_NUMBER_NAME_RES = [
+    /\ba(?:-\s?(?:number|num|no|file)|\s?#)|\balien(?: registration)?|\buscis\b|passport(?: card)?|travel document|\bvisa\b|\bi-94\b|licen[cs]e|certificate|receipt|account|routing|\bf?ein\b|employer identification|\bnational id\b|phone|\bmobile\b|\bcell\b|\bfax\b|\bzip\b|postal/gi,
+    /\bA Number/g
+  ];
+  var A_PREFIX_RE = /\b(?:A[\s#\p{Pd}]{0,3}|a[#\p{Pd}]?)$/u;
+  var LETTER_PREFIX_RE = /\b(?:A[\s#\p{Pd}]{0,3}|[A-Za-z]{1,2}[#\p{Pd}]?)$/u;
+  var NAME_GAP_RE = /^(?:[\s:#=()."'*/\p{Pd}\u2212]|\b(?:online|account|number|num|no|id|is|was|home|work)\b)*$/iu;
+  var SSN_GAP_RE = /^\D{0,40}$/;
+  var NAME_LOOKBACK = 100;
+  var ANSWER_PREFIX_RE = /\b[a-z]{1,2}(?=[\s\p{Pd}]?\d)/giu;
+  var lastMatchEnd = (text, res) => Math.max(-1, ...res.flatMap((re) => [...text.matchAll(re)].map((m) => m.index + m[0].length)));
+  var kindFromLead = (lead) => {
+    const ssn = lastMatchEnd(lead, [SSN_NAME_RE]);
+    const other = lastMatchEnd(lead, OTHER_NUMBER_NAME_RES);
+    if (other > ssn)
+      return "other";
+    return ssn >= 0 ? "ssn" : null;
   };
-  var redactSsn = (text, known) => {
+  var kindFromText = (before) => {
+    const named = before.replace(LETTER_PREFIX_RE, "");
+    const ssn = lastMatchEnd(named, [SSN_NAME_RE]);
+    const other = lastMatchEnd(named, OTHER_NUMBER_NAME_RES);
+    if (NAME_GAP_RE.test(named.slice(Math.max(ssn, other, 0)))) {
+      if (other > ssn)
+        return "other";
+      if (ssn >= 0)
+        return "ssn";
+    }
+    if (A_PREFIX_RE.test(before))
+      return "other";
+    return ssn >= 0 && SSN_GAP_RE.test(named.slice(ssn)) ? "ssn" : null;
+  };
+  var knownSsnRe = (raw) => {
+    const digits = raw.replace(/\D/g, "");
+    return digits.length === 9 ? new RegExp([...digits].join("[^\\d\\p{L}]*"), "gu") : null;
+  };
+  var redactSsn = (text, known, lead = "") => {
     let out = text;
-    for (const variant of known.flatMap(ssnVariants))
-      out = out.split(variant).join(SSN_PLACEHOLDER);
-    return out.replace(DASHED_SSN_RE, SSN_PLACEHOLDER);
+    for (const raw of known) {
+      const re = knownSsnRe(raw);
+      if (re)
+        out = out.replace(re, SSN_PLACEHOLDER);
+    }
+    out = out.replace(GROUPED_SSN_RE, `$1${SSN_PLACEHOLDER}`);
+    const noWords = !/\p{L}/u.test(text.replace(ANSWER_PREFIX_RE, ""));
+    return out.replace(NINE_DIGITS_RE, (match, prev, num, at, all) => {
+      const numAt = at + prev.length;
+      const before = all.slice(Math.max(0, numAt - NAME_LOOKBACK), numAt);
+      const kind = kindFromText(before) ?? (noWords ? kindFromLead(lead) : null);
+      const withhold = /^\d+$/.test(num) ? kind !== "other" : kind === "ssn";
+      return withhold ? `${prev}${SSN_PLACEHOLDER}` : match;
+    });
   };
   var prepareDocument = (doc, opts) => {
-    const scrub = (s) => opts.ssn ? s : redactSsn(s, doc.ssnValues);
-    const fields = (list) => list.filter((f) => opts.ssn || !f.ssn || !f.value).map((f) => ({ ...f, label: scrub(f.label), value: scrub(f.value) }));
-    const ssnOnly = (b) => !opts.ssn && b.kind === "question" && b.fields.length > 0 && b.fields.every((f) => f.ssn && f.value);
+    const questions = doc.sections.flatMap((s) => s.blocks).filter((b) => b.kind === "question");
+    const known = [
+      ...doc.ssnValues,
+      ...questions.flatMap((q) => [...q.fields, ...q.entries.flat()]).filter((f) => f.ssn).map((f) => f.value)
+    ];
+    const scrub = (s, lead) => opts.ssn ? s : redactSsn(s, known, lead);
+    const field = (f, question) => ({
+      ...f,
+      label: scrub(f.label),
+      value: !opts.ssn && f.ssn && /\d/.test(f.value) ? SSN_PLACEHOLDER : scrub(f.value, `${question} ${f.label}`)
+    });
     const block = (b) => b.kind === "heading" ? { ...b, text: scrub(b.text) } : {
       ...b,
       text: scrub(b.text),
-      fields: fields(b.fields),
-      entries: b.entries.map(fields).filter((e) => e.length),
+      fields: b.fields.map((f) => field(f, b.text)),
+      entries: b.entries.map((e) => e.map((f) => field(f, b.text))),
       comments: opts.comments ? b.comments.map((c) => ({ ...c, author: scrub(c.author), text: scrub(c.text) })) : []
     };
     return {
       ...doc,
       title: scrub(doc.title),
-      sections: doc.sections.map((s) => ({
-        title: scrub(s.title),
-        blocks: s.blocks.filter((b) => !ssnOnly(b)).map(block)
-      })),
+      sections: doc.sections.map((s) => ({ title: scrub(s.title), blocks: s.blocks.map(block) })),
       ssnValues: []
     };
   };

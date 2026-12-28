@@ -18,7 +18,7 @@ Adds per-pull-request additions and deletions next to links in pull request list
 
 - shows `+additions -deletions` after each pull request link in the list view
 - makes one small request per listed pull request and reuses the answer for five minutes
-- covers lists opened by filters or paging without a page load
-- runs on repository pull request lists
+- covers lists opened from the Pull requests tab, filters, or paging without a page load
+- loads on every github.com page so it is there when you click through, and acts only on repository pull request lists
 
 ![GitHub PullRequests Plus screenshot](./demo/added-diffs.png)

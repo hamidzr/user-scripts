@@ -9,38 +9,11 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/meet.google.com/google-meet-auto-leave.user.js
-// @version              1.1.3
+// @version              1.1.4
 // ==/UserScript==
 
 'use strict';
 (() => {
-  var __defProp = Object.defineProperty;
-  var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-  var __hasOwnProp = Object.prototype.hasOwnProperty;
-  function __accessProp(key) {
-    return this[key];
-  }
-  var __toCommonJS = (from) => {
-    var entry = (__moduleCache ??= new WeakMap).get(from), desc;
-    if (entry)
-      return entry;
-    entry = __defProp({}, "__esModule", { value: true });
-    if (from && typeof from === "object" || typeof from === "function") {
-      for (var key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(entry, key))
-          __defProp(entry, key, {
-            get: __accessProp.bind(from, key),
-            enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-          });
-    }
-    __moduleCache.set(from, entry);
-    return entry;
-  };
-  var __moduleCache;
-
-  // src/meet.google.com/google-meet-auto-leave.user.ts
-  var exports_google_meet_auto_leave_user = {};
 
   // src/meet.google.com/google-meet-auto-leave.helpers.ts
   var readParticipantCount = (doc) => {
@@ -251,13 +224,6 @@
     alerted = false;
     console.log(TAG, "monitoring stopped");
   };
-  var meetObserver = new MutationObserver(() => {
-    if (isInMeeting() && !monitoring)
-      startMonitoring();
-    else if (!isInMeeting() && monitoring)
-      stopMonitoring();
-  });
-  meetObserver.observe(document.body, { childList: true, subtree: true });
   setInterval(() => {
     if (isInMeeting() && !monitoring)
       startMonitoring();

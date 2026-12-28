@@ -13,7 +13,7 @@ Adds the main query facets, such as service, env, and status, to Datadog Log Exp
 - uses the saved view's name as the label when the URL has a `saved-view-id`; until Datadog renders the name, it shows the facet label and retries for about 5 seconds
 - ignores negative terms (`-"foo"`, `-tag:x`) and the time range
 - matches `app.datadoghq.com`, `app.datadoghq.eu`, `app.us3.datadoghq.com`, `app.us5.datadoghq.com`, and `app.ap1.datadoghq.com`
-- runs on Log Explorer pages (`/logs`) only
+- changes Log Explorer titles (`/logs`) only, and drops its label when you move to another Datadog page without a page load
 
 ## Limitations
 
