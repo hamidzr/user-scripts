@@ -9,38 +9,11 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/tripadvisor.com/tripadvisor-hotel-links.user.js
-// @version              1.0.2
+// @version              1.0.3
 // ==/UserScript==
 
 'use strict';
 (() => {
-  var __defProp = Object.defineProperty;
-  var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-  var __hasOwnProp = Object.prototype.hasOwnProperty;
-  function __accessProp(key) {
-    return this[key];
-  }
-  var __toCommonJS = (from) => {
-    var entry = (__moduleCache ??= new WeakMap).get(from), desc;
-    if (entry)
-      return entry;
-    entry = __defProp({}, "__esModule", { value: true });
-    if (from && typeof from === "object" || typeof from === "function") {
-      for (var key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(entry, key))
-          __defProp(entry, key, {
-            get: __accessProp.bind(from, key),
-            enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-          });
-    }
-    __moduleCache.set(from, entry);
-    return entry;
-  };
-  var __moduleCache;
-
-  // src/tripadvisor.com/tripadvisor-hotel-links.user.ts
-  var exports_tripadvisor_hotel_links_user = {};
 
   // src/lib/dom.ts
   var injectCSS = (id, css) => {
@@ -548,28 +521,28 @@
   var createLinkIcon = (spec, opts = {}) => {
     const size = String(opts.size ?? 14);
     const svg = svgEl("svg", {
-      viewBox: "0 0 24 24",
-      width: size,
-      height: size,
+      "viewBox": "0 0 24 24",
+      "width": size,
+      "height": size,
       "aria-hidden": "true",
-      focusable: "false",
-      style: "flex: none; display: block;"
+      "focusable": "false",
+      "style": "flex: none; display: block;"
     });
     if (spec.kind === "glyph") {
       svg.appendChild(svgEl("path", { d: spec.path, fill: opts.mono ? "currentColor" : spec.color }));
       return svg;
     }
-    const rect = opts.mono ? { fill: "none", stroke: "currentColor", "stroke-width": "2" } : { fill: spec.color };
+    const rect = opts.mono ? { "fill": "none", "stroke": "currentColor", "stroke-width": "2" } : { fill: spec.color };
     svg.appendChild(svgEl("rect", { x: "1", y: "1", width: "22", height: "22", rx: "6", ...rect }));
     const text = svgEl("text", {
-      x: "12",
-      y: "12",
+      "x": "12",
+      "y": "12",
       "text-anchor": "middle",
       "dominant-baseline": "central",
       "font-family": "Arial, Helvetica, sans-serif",
       "font-size": spec.letter.length > 1 ? "11" : "15",
       "font-weight": "700",
-      fill: opts.mono ? "currentColor" : spec.letterColor ?? "#fff"
+      "fill": opts.mono ? "currentColor" : spec.letterColor ?? "#fff"
     });
     text.textContent = spec.letter;
     svg.appendChild(text);
@@ -579,15 +552,15 @@
   // src/lib/hotel-search-ui.ts
   var HOTEL_LINK_ICONS = {
     "hotel-launcher": { kind: "glyph", color: "#c46a2f", path: GLYPHS.apps },
-    google: { kind: "glyph", color: "#4285f4", path: GLYPHS.search },
+    "google": { kind: "glyph", color: "#4285f4", path: GLYPHS.search },
     "google-travel": { kind: "glyph", color: "#1a73e8", path: GLYPHS.bed },
     "google-maps": { kind: "glyph", color: "#ea4335", path: GLYPHS.pin },
-    booking: { kind: "badge", color: "#003580", letter: "B" },
-    expedia: { kind: "badge", color: "#ffc72c", letter: "E", letterColor: "#191e3b" },
-    tripadvisor: { kind: "badge", color: "#00aa6c", letter: "T" },
-    super: { kind: "badge", color: "#1f6fff", letter: "S" },
-    hostelworld: { kind: "badge", color: "#f25621", letter: "H" },
-    airbnb: { kind: "badge", color: "#ff385c", letter: "A" }
+    "booking": { kind: "badge", color: "#003580", letter: "B" },
+    "expedia": { kind: "badge", color: "#ffc72c", letter: "E", letterColor: "#191e3b" },
+    "tripadvisor": { kind: "badge", color: "#00aa6c", letter: "T" },
+    "super": { kind: "badge", color: "#1f6fff", letter: "S" },
+    "hostelworld": { kind: "badge", color: "#f25621", letter: "H" },
+    "airbnb": { kind: "badge", color: "#ff385c", letter: "A" }
   };
   var createHotelLinkIcon = (service, opts) => createLinkIcon(HOTEL_LINK_ICONS[service], opts);
   var buildHotelSearchBarCss = (barSelector, opts = {}) => {
@@ -671,18 +644,11 @@
     return links.reduce((sum, a) => sum + a.offsetWidth, 0) + gap * (links.length - 1);
   };
   var BAR_CLASS = "hotel-search-bar";
-  var sweepStrayLinks = (bar, links) => {
-    const hrefs = new Set;
-    links.forEach((link) => {
-      hrefs.add(link.href);
-      hrefs.add(new URL(link.href, location.href).href);
-    });
-    document.querySelectorAll("a[data-hsb-label]").forEach((a) => {
-      if (bar.contains(a) || a.closest(`.${BAR_CLASS}`))
-        return;
-      if (hrefs.has(a.href) || hrefs.has(a.getAttribute("href") ?? ""))
-        a.remove();
-    });
+  var findStrayLinks = () => Array.from(document.querySelectorAll("a[data-hsb-label]")).filter((a) => !a.closest(`.${BAR_CLASS}`));
+  var sweepStrayLinks = () => findStrayLinks().forEach((a) => a.remove());
+  var removeHotelSearchBar = (barId) => {
+    document.querySelectorAll(`[id="${barId}"]`).forEach((el) => el.remove());
+    sweepStrayLinks();
   };
   var removeDuplicateBars = (bar) => {
     document.querySelectorAll(`[id="${bar.id}"]`).forEach((el) => {
@@ -718,7 +684,7 @@
     const placement = opts.placement ?? "append";
     const getLinkText = opts.getLinkText ?? ((link) => link.label);
     if (!opts.anchor || !opts.links.length) {
-      document.querySelectorAll(`[id="${opts.barId}"]`).forEach((el) => el.remove());
+      removeHotelSearchBar(opts.barId);
       return null;
     }
     let bar = existing;
@@ -732,7 +698,7 @@
     bar.style.display = "flex";
     bar.style.flexWrap = "wrap";
     removeDuplicateBars(bar);
-    sweepStrayLinks(bar, opts.links);
+    sweepStrayLinks();
     if (opts.barAttrs) {
       Object.entries(opts.barAttrs).forEach(([key, value]) => {
         bar.setAttribute(key, value);
