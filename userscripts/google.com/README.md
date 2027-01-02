@@ -1,6 +1,6 @@
 # Google Userscripts
 
-Shortcuts for Google Travel, Flights, Maps and Search: hotel cross-links, destination weather, saving places to Roamline trips, and lucky redirects.
+Shortcuts for Google Travel, Flights, Maps and Search: hotel cross-links, list export, destination weather, Roamline trip saving, and lucky redirects.
 
 ## Google Travel Links
 
@@ -25,6 +25,18 @@ Adds a row of icon link pills to Google Maps place panels for hotels and other l
 - collapses to icons only when the row would wrap, restoring labels when it fits again
 - updates when you switch places without a page reload
 - shows nothing if the place name cannot be read
+
+## Google Maps List Export
+
+Copies the places in a Google Maps results list as a table you can paste into a spreadsheet.
+
+- adds a small bar above the search results with a copy button
+- copies each place's name, rating, review count, price, category, address, phone, opening status, review quote, coordinates, place ID, and Maps link, leaving out columns with no values
+- "Open each for details" clicks through the places one at a time to add the website, booking and menu links, weekly hours, full address, plus code, description, listed offers with prices, star counts, and common review topics
+- tries a place that loads too slowly once more at the end
+- shows progress, can be stopped at any point, and keeps what it has read until you reload the page
+- never clicks sponsored results, and lists a place once when it also shows up as an ad
+- sends nothing anywhere; the table only goes to your clipboard
 
 ## Google Flights Roamline Climate
 
@@ -60,5 +72,6 @@ Skips the results page for "Feeling Lucky" style searches.
 
 - Google Travel Links only works on individual hotel pages, not on search result lists
 - Google Maps Hotel Links only appears on place panels whose category reads as lodging
+- Google Maps List Export copies the results the list has loaded, so scroll down first to include more; opening each place takes about 5 to 10 seconds
 - the Roamline scripts need roamline.lbyte.app to be reachable, and Add to Roamline needs a free Roamline account
 - all of them depend on Google's page markup, which can change

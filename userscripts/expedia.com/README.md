@@ -1,8 +1,22 @@
 # Expedia Userscripts
 
-Adds a row of cross-check link pills under the hotel name on Expedia property pages, opening the same hotel or area on travel sites with your stay dates.
+Two userscripts for Expedia hotels: nightly prices with taxes and fees and review-aware scores, plus links to cross-check a hotel on other travel sites.
 
-## What it does
+## Expedia Price & Score
+
+Shows what a night really costs and how well supported each rating is on Expedia hotel pages.
+
+- shows the price per night with taxes and fees, worked out from the total and your dates, and labels Expedia's own nightly price "before taxes"
+- adds a score pill next to each rating: a 95% lower bound on the 1-10 guest rating given its review count, so a few perfect reviews do not outrank hundreds of good ones
+- colors each pill relative to the other results on the page; hover for the rating, review count, page rank, and price against the page median
+- adds a **Sort by** control: Site order (default), Score, or Score + price, which nudges the score up for cheaper results and down for pricier ones
+- adds a **Min reviews** input that hides results with fewer reviews and leaves them out of scoring; results without a rating stay
+
+Runs on `www.expedia.com` hotel search and property pages.
+
+## Expedia Hotel Links
+
+Adds a row of links under the hotel name on property pages, so you can check the same hotel elsewhere.
 
 - adds a row of icon link pills under the hotel name on Expedia property pages
 - links to the same hotel on Google, Google Travel, Google Maps, Booking.com, TripAdvisor, Super.com, Hostelworld, Airbnb, and Hotel Launcher, with Expedia left out
@@ -18,5 +32,12 @@ Runs on `www.expedia.com` hotel property pages.
 
 ## Limitations
 
+- prices are read from Expedia's English pages with the currency before the amount, and need the total and your dates on the page
+- scores and sorting cover the results loaded so far
 - depends on Expedia's page markup and schema.org fields, which can change
 - dates and guests only carry over when Expedia puts them in the page URL
+
+## Storage
+
+- `lb-sort-expedia` (localStorage): the chosen sort
+- `lb-sort-expedia-min-reviews` (localStorage): the minimum review count filter

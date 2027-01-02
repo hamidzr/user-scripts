@@ -11,7 +11,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/openfoodfacts.org/grocery-food-facts.user.js
-// @version              1.4.4
+// @version              1.4.5
 // ==/UserScript==
 
 'use strict';
@@ -272,13 +272,13 @@
     [/^sodium$/, "sodium"]
   ];
   var UNIT_SIZES = {
-    oz: 28.3495,
+    "oz": 28.3495,
     "fl oz": 29.5735,
-    lb: 453.592,
-    g: 1,
-    kg: 1000,
-    ml: 1,
-    l: 1000
+    "lb": 453.592,
+    "g": 1,
+    "kg": 1000,
+    "ml": 1,
+    "l": 1000
   };
   var OZ_IN_GRAMS = UNIT_SIZES.oz;
   var CONFLICT_RATIO = 0.3;
@@ -451,10 +451,10 @@
   };
   var NOVA_TONES = { 1: "a", 2: "b", 3: "d", 4: "e" };
   var NUTRIENT_LEVEL_LABELS = {
-    fat: "Fat",
+    "fat": "Fat",
     "saturated-fat": "Saturated fat",
-    sugars: "Sugars",
-    salt: "Salt"
+    "sugars": "Sugars",
+    "salt": "Salt"
   };
   var NUTRITION_ROWS = [
     { key: "energy-kcal", label: "Energy", unit: "kcal" },

@@ -19,7 +19,7 @@
         {
           "name": "Airbnb Listing Score",
           "description": "Wilson lower-bound + page-relative scoring with color-coded score pills, text dimming, sort controls, and all-pages loading",
-          "version": "1.13.6",
+          "version": "1.13.7",
           "matches": [
             "https://www.airbnb.com/*"
           ],
@@ -54,9 +54,20 @@
     {
       "site": "amazon.com",
       "title": "Amazon Userscripts",
-      "summary": "Scores Amazon search results by how well-supported each rating is, so a few glowing reviews never outrank a product with thousands of solid ones.",
+      "summary": "Two userscripts for Amazon: search results scored by how well supported each rating is, and cheaper used or other-seller offers shown on product pages.",
       "pageUrl": "https://latentbyte.com/products/amazon-userscripts",
       "scripts": [
+        {
+          "name": "Amazon Cheaper Offers",
+          "description": "Show used and other-seller offers that beat the buy box under the main price",
+          "version": "1.1.0",
+          "matches": [
+            "https://www.amazon.com/dp/*",
+            "https://www.amazon.com/*/dp/*",
+            "https://www.amazon.com/gp/product/*"
+          ],
+          "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/amazon.com/amazon-cheaper-offers.user.js"
+        },
         {
           "name": "Amazon Review Score Color Borders",
           "description": "Rank Amazon results by a 95% lower bound on star rating, optionally with price",
@@ -101,7 +112,7 @@
         {
           "name": "Monarch Holdings Export",
           "description": "Add an Export CSV button to the Monarch investment holdings page",
-          "version": "1.1.4",
+          "version": "1.1.5",
           "matches": [
             "https://app.monarch.com/*",
             "https://app.monarchmoney.com/*"
@@ -174,9 +185,18 @@
     {
       "site": "booking.com",
       "title": "Booking.com Userscripts",
-      "summary": "Three userscripts for Booking.com: review-aware scores on search results, links to cross-check a hotel elsewhere, and free-text searches that keep dates.",
+      "summary": "Userscripts for Booking.com: review-aware scores, links to cross-check a hotel elsewhere, full-screen photo zoom, saved filters, and searches that keep dates.",
       "pageUrl": "https://latentbyte.com/products/booking-userscripts",
       "scripts": [
+        {
+          "name": "Booking Filter Memory",
+          "description": "Remember your Booking.com search filters and offer to reapply them after a new search drops them",
+          "version": "0.1.0",
+          "matches": [
+            "https://www.booking.com/searchresults*"
+          ],
+          "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-filter-memory.user.js"
+        },
         {
           "name": "Booking Hotel Links",
           "description": "Adds external hotel search links on Booking.com property and checkout pages",
@@ -189,9 +209,18 @@
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-hotel-links.user.js"
         },
         {
+          "name": "Booking Photo Zoom",
+          "description": "Open any Booking.com property or room photo full screen at full resolution, with wheel zoom, drag to pan, and a magnifier loupe",
+          "version": "0.1.0",
+          "matches": [
+            "https://www.booking.com/hotel/*"
+          ],
+          "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/booking.com/booking-photo-zoom.user.js"
+        },
+        {
           "name": "Booking Listing Score",
-          "description": "Conservative review-count-aware scores for Booking.com list cards and map pins, with score/value sorting and a min-reviews filter",
-          "version": "0.5.1",
+          "description": "Conservative review-count-aware scores for Booking.com list cards and map pins, with score/value sorting, a min-reviews filter, and an exclude-hostels option",
+          "version": "0.7.0",
           "matches": [
             "https://www.booking.com/searchresults*"
           ],
@@ -325,7 +354,7 @@
     {
       "site": "expedia.com",
       "title": "Expedia Userscripts",
-      "summary": "Adds a row of cross-check link pills under the hotel name on Expedia property pages, opening the same hotel or area on travel sites with your stay dates.",
+      "summary": "Two userscripts for Expedia hotels: nightly prices with taxes and fees and review-aware scores, plus links to cross-check a hotel on other travel sites.",
       "pageUrl": "https://latentbyte.com/products/expedia-userscripts",
       "scripts": [
         {
@@ -336,6 +365,15 @@
             "https://www.expedia.com/*.Hotel-Information*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/expedia.com/expedia-hotel-links.user.js"
+        },
+        {
+          "name": "Expedia Price & Score",
+          "description": "All-in nightly prices, review-count-aware scores, score/value sorting, and a min-reviews filter on Expedia hotel pages",
+          "version": "0.3.2",
+          "matches": [
+            "https://www.expedia.com/*"
+          ],
+          "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/expedia.com/expedia-price-score.user.js"
         }
       ]
     },
@@ -385,13 +423,13 @@
     {
       "site": "google.com",
       "title": "Google Userscripts",
-      "summary": "Shortcuts for Google Travel, Flights, Maps and Search: hotel cross-links, destination weather, saving places to Roamline trips, and lucky redirects.",
+      "summary": "Shortcuts for Google Travel, Flights, Maps and Search: hotel cross-links, list export, destination weather, Roamline trip saving, and lucky redirects.",
       "pageUrl": "https://latentbyte.com/products/google-userscripts",
       "scripts": [
         {
           "name": "Add to Roamline",
           "description": "Send a place open in Google Maps to a Roamline trip or route.",
-          "version": "1.0.1798386058",
+          "version": "1.0.1798810236",
           "matches": [
             "https://www.google.com/maps/*",
             "https://google.com/maps/*"
@@ -427,6 +465,15 @@
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-maps-hotel-links.user.js"
         },
         {
+          "name": "Google Maps List Export",
+          "description": "Copies the places in a Google Maps results list as a table, optionally opening each one for its website, hours, and full address",
+          "version": "1.1.0",
+          "matches": [
+            "https://www.google.com/maps/*"
+          ],
+          "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/google.com/google-maps-list-export.user.js"
+        },
+        {
           "name": "Google Travel Links",
           "description": "Adds Booking, Expedia, and Super shortcuts to Google Travel hotel pages",
           "version": "0.1.14",
@@ -457,7 +504,7 @@
         {
           "name": "Hostelworld Enhancer",
           "description": "Review-aware listing scores with score/value sorting and a min-reviews filter, review search panel with live regex filter + quick search buttons",
-          "version": "2.3.10",
+          "version": "2.3.11",
           "matches": [
             "https://www.hostelworld.com/*"
           ],
@@ -474,7 +521,7 @@
         {
           "name": "Kiwi Saved Searches",
           "description": "Saves and reloads one-way Kiwi.com flight searches",
-          "version": "0.4.4",
+          "version": "0.4.5",
           "matches": [
             "https://www.kiwi.com/*"
           ],
@@ -496,6 +543,40 @@
             "https://linear.app/*"
           ],
           "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/linear.app/open-in-app.user.js"
+        }
+      ]
+    },
+    {
+      "site": "mail.google.com",
+      "title": "Gmail Userscripts",
+      "summary": "Shows the newest login or verification code from your Gmail subject lines in a small floating card, so you can copy it with one click.",
+      "pageUrl": "https://latentbyte.com/products/gmail-userscripts",
+      "scripts": [
+        {
+          "name": "Gmail Latest Login Code",
+          "description": "Surface the most recent login / verification code from Gmail subject lines for one-click copying",
+          "version": "1.0.2",
+          "matches": [
+            "https://mail.google.com/mail/*"
+          ],
+          "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/mail.google.com/gmail-latest-otp.user.js"
+        }
+      ]
+    },
+    {
+      "site": "mail.zoho.com",
+      "title": "Zoho Mail Userscripts",
+      "summary": "Shows the newest login or verification code from your Zoho Mail subject lines in a small floating card, so you can copy it with one click.",
+      "pageUrl": "https://latentbyte.com/products/zoho-mail-userscripts",
+      "scripts": [
+        {
+          "name": "Zoho Mail Latest Login Code",
+          "description": "Surface the most recent login / verification code from Zoho Mail subject lines for one-click copying",
+          "version": "1.0.2",
+          "matches": [
+            "https://mail.zoho.com/zm/*"
+          ],
+          "installUrl": "https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/mail.zoho.com/zoho-mail-latest-otp.user.js"
         }
       ]
     },
@@ -570,7 +651,7 @@
         {
           "name": "Grocery Food Facts",
           "description": "Show Open Food Facts scores, allergens, additives, and nutrition on Walmart and H-E-B product pages, compare Walmart products per 100 g, and flag listings that contradict their ingredients",
-          "version": "1.4.4",
+          "version": "1.4.5",
           "matches": [
             "https://www.walmart.com/*",
             "https://www.heb.com/*"

@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-idle
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/airbnb.com/airbnb-score.user.js
-// @version              1.13.6
+// @version              1.13.7
 // ==/UserScript==
 
 'use strict';
@@ -3078,9 +3078,9 @@ body.ab-option-held .ab-agg-tile:hover .ab-agg-strip {
       let countBelow = 0;
       let countSame = 0;
       globalRatings.forEach((d) => {
-        if (d.lb < cardLb - 0.000000001)
+        if (d.lb < cardLb - 1e-9)
           countBelow++;
-        else if (Math.abs(d.lb - cardLb) < 0.000000001)
+        else if (Math.abs(d.lb - cardLb) < 1e-9)
           countSame++;
       });
       const rank = countSame > 0 ? countBelow + (countSame - 1) / 2 : countBelow;

@@ -9,7 +9,7 @@
 // @namespace            https://latentbyte.com/products
 // @run-at               document-start
 // @updateURL            https://raw.githubusercontent.com/hamidzr/user-scripts/refs/heads/master/userscripts/hostelworld.com/hostelworld.user.js
-// @version              2.3.10
+// @version              2.3.11
 // ==/UserScript==
 
 'use strict';
@@ -1344,15 +1344,30 @@
     bottom: 16px;
     z-index: 2147483000;
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+    box-sizing: border-box;
+    max-width: calc(100vw - 32px);
     padding: 6px 10px;
     border: 1px solid rgba(0, 0, 0, 0.15);
-    border-radius: 999px;
+    border-radius: 18px;
     background: #fff;
     color: #1a1a1a;
     font: 600 12px/1.2 system-ui, sans-serif;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  }
+
+  .lb-listing-sort label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .lb-listing-sort input[type='checkbox'] {
+    margin: 0;
+    cursor: pointer;
   }
 
   .lb-listing-sort select {
@@ -1475,15 +1490,27 @@
     });
     rowsToHide.forEach((row) => setMinReviewsHidden(row, true));
   };
-  var ensureListingSortControl = (storeKey, onChange) => {
+  var readListingToggle = (toggleStoreKey) => readTextStore(toggleStoreKey, "") === "1";
+  var createToggle = ({ storeKey, label }, onChange) => {
+    const wrapper = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = readListingToggle(storeKey);
+    input.addEventListener("change", () => {
+      writeTextStore(storeKey, input.checked ? "1" : "");
+      onChange();
+    });
+    wrapper.append(input, label);
+    return wrapper;
+  };
+  var ensureListingSortControl = (storeKey, onChange, toggles = []) => {
     const id = `${storeKey}-control`;
     if (document.getElementById(id))
       return;
     injectCSS(CONTROL_STYLE_ID, CONTROL_CSS);
-    const label = document.createElement("label");
-    label.id = id;
-    label.className = "lb-listing-sort";
-    label.append("Sort by");
+    const control = document.createElement("div");
+    control.id = id;
+    control.className = "lb-listing-sort";
     const select = document.createElement("select");
     LISTING_SORT_MODES.forEach((mode) => {
       const option = document.createElement("option");
@@ -1496,7 +1523,8 @@
       writeTextStore(storeKey, select.value);
       onChange();
     });
-    label.appendChild(select);
+    const sortLabel = document.createElement("label");
+    sortLabel.append("Sort by", select);
     const minInput = document.createElement("input");
     minInput.type = "number";
     minInput.id = `${id}-min-reviews`;
@@ -1515,8 +1543,10 @@
     const hiddenCount = document.createElement("span");
     hiddenCount.id = `${id}-min-reviews-hidden`;
     hiddenCount.className = "lb-listing-hidden";
-    label.append("Min reviews", minInput, hiddenCount);
-    document.body.appendChild(label);
+    const minLabel = document.createElement("label");
+    minLabel.append("Min reviews", minInput);
+    control.append(sortLabel, minLabel, ...toggles.map((toggle) => createToggle(toggle, onChange)), hiddenCount);
+    document.body.appendChild(control);
   };
   var removeListingSortControl = (storeKey) => {
     document.getElementById(`${storeKey}-control`)?.remove();
